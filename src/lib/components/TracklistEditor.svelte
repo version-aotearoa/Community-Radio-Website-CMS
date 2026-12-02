@@ -7,7 +7,7 @@
 	import RichTextEditor from '$lib/components/RichTextEditor.svelte';
 	import EpisodeWaveform from '$lib/components/EpisodeWaveform.svelte';
 	import { parseTracksCsv, toTracksCsv, tracklistCsvFilename } from '$lib/csv';
-	import { formatTrackTime, parseTrackTime, MARK_MAX_SECONDS } from '$lib/trackTime';
+	import { formatTrackTime, parseTrackTime } from '$lib/trackTime';
 	import {
 		clearPlayQueue,
 		playback,
@@ -87,13 +87,7 @@
 	let fileInput: HTMLInputElement | undefined = $state();
 	let activeTab = $state<'tracklist' | 'replay' | 'description' | 'episode'>('tracklist');
 
-	// ---- Serato import / Bandcamp matching ----
-	let seratoBusy = $state(false);
-	let seratoError = $state('');
-	let seratoNotice = $state('');
-	let seratoUrl = $state('');
-	let seratoOffset = $state<number | null>(0);
-	let seratoSaving = $state(false);
+	// ---- Bandcamp matching ----
 	let bandcampBusy = $state(false);
 	let bandcampNotice = $state('');
 
@@ -126,20 +120,6 @@
 			? `${base} · ${detectCredits.usedToday}/${detectCredits.dailyCap} today`
 			: base;
 	});
-
-	// Follow the episode's saved Serato playlist URL and intro offset when fresh
-	// data arrives.
-	$effect(() => {
-		seratoUrl = broadcast.serato_url ?? '';
-		seratoOffset = broadcast.serato_offset_seconds ?? 0;
-	});
-
-	/** Whole seconds of intro to add to Serato marks; 0 when unset/invalid. */
-	const seratoOffsetSeconds = $derived(
-		typeof seratoOffset === 'number' && Number.isFinite(seratoOffset)
-			? Math.max(0, Math.min(MARK_MAX_SECONDS, Math.round(seratoOffset)))
-			: 0
-	);
 
 	// Sync the replay/description/slug form fields whenever the broadcast prop
 	// changes (fresh server data after a save or navigation).
@@ -398,7 +378,7 @@
 		gridApi.exec('close-editor', {}).catch(() => {});
 	}
 
-	/** Normalised key for duplicate detection during a Serato import. */
+	/** Normalised key for duplicate detection during an import. */
 	function rowKey(mark: string, title: string, artist: string): string {
 		const norm = (s: string) =>
 			s
@@ -412,7 +392,7 @@
 
 	/**
 	 * Append imported rows to the grid, skipping ones already present (matched on
-	 * time + title + artist). Used by the Serato and Track Detect imports so both
+	 * time + title + artist). Used by the track imports so both
 	 * behave the same and neither disturbs existing rows.
 	 *
 	 * `preOffsetSeconds` guards the "imported before I set the intro offset" case:
@@ -464,184 +444,6 @@
 
 		renumber();
 		return { added, skipped: rows.length - added - preOffset, preOffset };
-	}
-
-	/** Import the DJ's published Serato playlist for this episode. */
-	async function importSerato() {
-		seratoError = '';
-		seratoNotice = '';
-		seratoBusy = true;
-
-		try {
-			const typed = seratoUrl.trim();
-			if (!typed && !broadcast.serato_url) {
-				seratoError = 'Paste the Serato playlist URL for this set first.';
-				return;
-			}
-
-			const query = typed ? `?url=${encodeURIComponent(typed)}` : '';
-			const res = await fetch(
-				`/api/shows/${show.id}/broadcasts/${broadcast.id}/serato${query}`
-			);
-			const body = (await res.json().catch(() => ({}))) as {
-				status?: string;
-				url?: string;
-				tracks?: Array<{
-					markSeconds: number | null;
-					artist: string;
-					title: string;
-				}>;
-				detail?: string;
-				error?: string;
-			};
-
-			if (!res.ok) {
-				seratoError = body.error ?? 'Serato import failed.';
-				return;
-			}
-
-			if (body.status === 'no-url') {
-				seratoError = 'Paste the Serato playlist URL for this set first.';
-				return;
-			}
-
-			if (body.status === 'not-published') {
-				seratoError = 'Serato has no playlist at that URL (yet).';
-				return;
-			}
-
-			if (body.status === 'no-tracks') {
-				seratoError = 'Serato returned the page but no tracks could be read.';
-				return;
-			}
-
-			if (body.status === 'upstream') {
-				seratoError = `Serato could not be read: ${body.detail ?? 'unknown error'}`;
-				return;
-			}
-
-			const parsed = body.tracks ?? [];
-			if (parsed.length === 0) {
-				seratoError = 'The playlist is empty.';
-				return;
-			}
-
-			// Remember the URL on the episode so a later import needs no retyping.
-			if (body.url && body.url !== broadcast.serato_url) {
-				void saveSeratoUrl(body.url, { silent: true });
-			}
-
-			const offset = seratoOffsetSeconds;
-			const { added, skipped, preOffset } = await appendImportedRows(
-				parsed.map((t) => ({
-					markSeconds:
-						t.markSeconds === null
-							? null
-							: Math.min(MARK_MAX_SECONDS, t.markSeconds + offset),
-					artist: t.artist,
-					title: t.title
-				})),
-				{ preOffsetSeconds: offset }
-			);
-			seratoNotice = `${added} track${added === 1 ? '' : 's'} added${
-				skipped > 0 ? `, ${skipped} already present` : ''
-			}${offset > 0 ? ` (+${offset}s intro offset)` : ''}.`;
-			if (preOffset > 0) {
-				seratoNotice += ` ${preOffset} ${
-					preOffset === 1 ? 'row looks' : 'rows look'
-				} pre-offset — use “Shift marks” to correct ${preOffset === 1 ? 'it' : 'them'}.`;
-			}
-		} catch {
-			seratoError = 'Serato import failed.';
-		} finally {
-			seratoBusy = false;
-		}
-	}
-
-	/** Save (or clear) this episode's Serato playlist URL and intro offset. */
-	async function saveSeratoUrl(explicitUrl?: string, opts?: { silent?: boolean }) {
-		seratoError = '';
-		if (!opts?.silent) seratoNotice = '';
-		seratoSaving = true;
-
-		const value = (explicitUrl ?? seratoUrl).trim();
-		try {
-			const res = await fetch(`/api/shows/${show.id}/broadcasts/${broadcast.id}/serato`, {
-				method: 'PUT',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ url: value, offsetSeconds: seratoOffsetSeconds })
-			});
-			const body = (await res.json().catch(() => ({}))) as {
-				url?: string | null;
-				offsetSeconds?: number;
-				error?: string;
-			};
-
-			if (!res.ok) {
-				if (!opts?.silent) seratoError = body.error ?? 'Could not save the URL.';
-				return;
-			}
-
-			seratoUrl = body.url ?? '';
-			seratoOffset = body.offsetSeconds ?? 0;
-			if (!opts?.silent) {
-				seratoNotice = seratoUrl ? 'Serato playlist URL saved.' : 'Serato playlist URL cleared.';
-			}
-		} finally {
-			seratoSaving = false;
-		}
-	}
-
-	/**
-	 * Shift every existing mark by the saved intro offset.
-	 *
-	 * For episodes imported before the offset was set (or with a wrong one), this
-	 * repairs the grid without re-typing. Rows without a mark stay blank; the DJ
-	 * still has to save the tracklist.
-	 */
-	async function shiftMarks() {
-		seratoError = '';
-		seratoNotice = '';
-		const delta = seratoOffsetSeconds;
-		if (delta === 0) {
-			seratoError = 'Set an intro offset (seconds) above 0 first.';
-			return;
-		}
-
-		if (gridApi) await gridApi.exec('close-editor', {}).catch(() => {});
-		const rows = gridApi?.getState().data ?? [];
-		const shiftable = rows.filter((row: any) => {
-			const parsed = parseTrackTime(String(row.mark ?? ''));
-			return parsed.ok && parsed.seconds !== null;
-		});
-		if (shiftable.length === 0) {
-			seratoError = 'There are no track marks to shift yet.';
-			return;
-		}
-		if (
-			!confirm(
-				`Shift ${shiftable.length} track mark${shiftable.length === 1 ? '' : 's'} by +${delta}s? ` +
-					'Save the tracklist afterwards to keep the change.'
-			)
-		) {
-			return;
-		}
-
-		let shifted = 0;
-		for (const row of shiftable) {
-			const parsed = parseTrackTime(String(row.mark ?? ''));
-			if (!parsed.ok || parsed.seconds === null) continue;
-			const next = Math.min(MARK_MAX_SECONDS, parsed.seconds + delta);
-			if (next === parsed.seconds) continue;
-			await gridApi.exec('update-row', {
-				id: row.id,
-				row: { mark: formatTrackTime(next) }
-			});
-			shifted += 1;
-		}
-
-		resyncFromGrid();
-		seratoNotice = `${shifted} mark${shifted === 1 ? '' : 's'} shifted by +${delta}s — save the tracklist to keep it.`;
 	}
 
 	/**
@@ -1433,9 +1235,6 @@
 	<div class="tracklist-actions">
 		<Button css="vr-cta ghost" onclick={() => fileInput?.click()}>Import CSV</Button>
 		<Button css="vr-cta ghost" onclick={exportCsv}>Export CSV</Button>
-		<Button css="vr-cta ghost" disabled={seratoBusy} onclick={importSerato}>
-			{seratoBusy ? 'Reading Serato…' : 'Import from Serato'}
-		</Button>
 		<Button css="vr-cta ghost" disabled={bandcampBusy} onclick={findBandcampLinks}>
 			{bandcampBusy ? 'Matching Bandcamp…' : 'Find Bandcamp links'}
 		</Button>
@@ -1446,56 +1245,12 @@
 		</Button>
 	</div>
 
-	<div class="serato-row">
-		<label for="serato-url">Serato playlist URL</label>
-		<input
-			id="serato-url"
-			type="url"
-			placeholder="https://serato.com/playlists/<dj>/<date>"
-			bind:value={seratoUrl}
-			onkeydown={(e) => e.key === 'Enter' && importSerato()}
-		/>
-		<label for="serato-offset">Intro offset (s)</label>
-		<input
-			id="serato-offset"
-			class="serato-offset"
-			type="number"
-			min="0"
-			max="86400"
-			step="1"
-			inputmode="numeric"
-			bind:value={seratoOffset}
-			title="Seconds of intro in the replay before Serato's first track"
-		/>
-		<Button css="vr-cta ghost" disabled={seratoSaving} onclick={() => saveSeratoUrl()}>
-			{seratoSaving ? 'Saving…' : 'Save URL'}
-		</Button>
-		<Button
-			css="vr-cta ghost"
-			disabled={seratoSaving || seratoOffsetSeconds === 0}
-			onclick={shiftMarks}
-		>
-			Shift marks +{seratoOffsetSeconds}s
-		</Button>
-	</div>
-	<p class="hint">
-		Open your set on serato.com and paste its address. It is stored on this episode, so the
-		import works later without retyping. If the replay starts with an intro Serato did not
-		record, set its length here — imports add it to every mark, and “Shift marks” applies it
-		to rows already in the grid.
-	</p>
-	{#if seratoError}
-		<p class="replay-msg bad">{seratoError}</p>
-	{/if}
-	{#if seratoNotice}
-		<p class="replay-msg ok">{seratoNotice}</p>
-	{/if}
 	{#if bandcampNotice}
 		<p class="replay-msg ok">{bandcampNotice}</p>
 	{/if}
 
 	{#if isAdmin}
-		<div class="serato-row">
+		<div class="import-row">
 			<Button css="vr-cta ghost" disabled={detectBusy} onclick={() => detectTracks(false)}>
 				{detectBusy && detectStatus && detectStatus !== 'done'
 					? `Detecting… ${detectProgress ?? 0}%`
@@ -1671,42 +1426,13 @@
 		margin: 0 0 0.5rem;
 	}
 
-	/* Serato import: handle + one-off URL. Kept quiet — most DJs set it once. */
-	.serato-row {
+	/* Import actions row for the admin-only Track Detect controls. */
+	.import-row {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		flex-wrap: wrap;
 		margin: 0 0 0.5rem;
-	}
-
-	.serato-row label {
-		font-size: 0.75rem;
-		color: var(--vr-muted);
-		font-family: var(--vr-font-mono);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-	}
-
-	.serato-row input {
-		flex: 1 1 16rem;
-		min-width: 0;
-		background: var(--vr-bg-deep);
-		border: 1px solid var(--vr-line-muted);
-		color: var(--vr-text);
-		font: inherit;
-		font-size: 0.85rem;
-		padding: 0.4rem 0.55rem;
-	}
-
-	.serato-row input:focus-visible {
-		outline: 1px solid var(--vr-line);
-		outline-offset: 1px;
-	}
-
-	.serato-row input.serato-offset {
-		flex: 0 0 5.5rem;
-		width: 5.5rem;
 	}
 
 	.credit-balance {
