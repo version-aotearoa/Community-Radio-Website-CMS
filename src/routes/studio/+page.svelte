@@ -1314,6 +1314,15 @@
 							</span>
 						{/if}
 						<div class="admin-actions">
+							<a
+								class="mini-btn"
+								href={`/news/${post.id}`}
+								target="_blank"
+								rel="noopener noreferrer"
+								title={post.published === 1 ? 'View on the site' : 'Preview this draft'}
+							>
+								View
+							</a>
 							<button
 								class="mini-btn"
 								class:off={post.published === 0}
@@ -2093,6 +2102,12 @@
 		background: var(--vr-text);
 		color: var(--vr-black);
 		border-color: var(--vr-line);
+	}
+
+	a.mini-btn {
+		display: inline-flex;
+		align-items: center;
+		text-decoration: none;
 	}
 
 	.mini-btn.off {
