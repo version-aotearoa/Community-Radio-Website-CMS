@@ -10,7 +10,8 @@
 		return new Intl.DateTimeFormat('en-NZ', {
 			day: 'numeric',
 			month: 'long',
-			year: 'numeric'
+			year: 'numeric',
+			timeZone: 'Pacific/Auckland'
 		}).format(new Date(secs * 1000));
 	}
 

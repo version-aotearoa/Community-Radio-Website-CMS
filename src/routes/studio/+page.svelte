@@ -9,6 +9,8 @@
 	import { EVENT_TYPES } from '$lib/eventTypes';
 	import type { ShowRow } from '$lib/server/shows';
 	import type { NewsListItem } from '$lib/server/news';
+	import { normalizeNewsSlug } from '$lib/slug';
+	import { zonedDateStr } from '$lib/time';
 	import Seo from '$lib/components/Seo.svelte';
 
 	let { data } = $props();
@@ -305,15 +307,24 @@
 	let deepLinkEditId = page.url.searchParams.get('edit') ?? '';
 
 	let newsTitle = $state('');
+	let newsSlug = $state('');
+	let newsSlugEdited = $state(false);
+	let newsDate = $state('');
 	let newsBody = $state('');
 	let newsImage = $state('');
 	let newsPublished = $state(true);
 	let newsSaving = $state(false);
 
 	let editingNewsId = $state('');
-	let nf = $state({ title: '', body: '', image: '', published: true });
+	let nf = $state({ title: '', body: '', image: '', published: true, slug: '', date: '' });
 	let nfSaving = $state(false);
 	let nfError = $state('');
+
+	// Keep the composer's slug in step with the title until the admin edits it.
+	$effect(() => {
+		if (newsSlugEdited) return;
+		newsSlug = normalizeNewsSlug(newsTitle);
+	});
 
 	async function loadFeatured() {
 		const res = await fetch('/api/admin/featured');
@@ -386,6 +397,8 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				title: newsTitle,
+				slug: newsSlug.trim(),
+				date: newsDate,
 				body: newsBody,
 				image: newsImage,
 				published: newsPublished
@@ -398,6 +411,9 @@
 			return;
 		}
 		newsTitle = '';
+		newsSlug = '';
+		newsSlugEdited = false;
+		newsDate = '';
 		newsBody = '';
 		newsImage = '';
 		newsPublished = true;
@@ -412,6 +428,8 @@
 		nfError = '';
 		nf = {
 			title: post.title,
+			slug: post.id,
+			date: zonedDateStr(post.created_at),
 			body: post.body,
 			image: post.image ?? '',
 			published: post.published === 1
@@ -426,6 +444,8 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				title: nf.title,
+				slug: nf.slug,
+				date: nf.date,
 				body: nf.body,
 				image: nf.image,
 				published: nf.published
@@ -1243,6 +1263,18 @@
 				<Field label="Title">
 					<Text bind:value={newsTitle} placeholder="Post title" css="vr-input" />
 				</Field>
+				<Field label="Slug">
+					<input
+						class="vr-input"
+						style="width:100%"
+						bind:value={newsSlug}
+						oninput={() => (newsSlugEdited = true)}
+						placeholder="auto from title"
+					/>
+				</Field>
+				<Field label="Date (blank = today)">
+					<input class="vr-input" type="date" style="width:100%" bind:value={newsDate} />
+				</Field>
 				<Field label="Body">
 					<RichTextEditor bind:value={newsBody} placeholder="Write the post…" />
 				</Field>
@@ -1305,6 +1337,12 @@
 						>
 							<Field label="Title">
 								<Text bind:value={nf.title} css="vr-input" />
+							</Field>
+							<Field label="Slug (post URL)">
+								<input class="vr-input" style="width:100%" bind:value={nf.slug} />
+							</Field>
+							<Field label="Date">
+								<input class="vr-input" type="date" style="width:100%" bind:value={nf.date} />
 							</Field>
 							<Field label="Body">
 								<RichTextEditor bind:value={nf.body} placeholder="Write the post…" />

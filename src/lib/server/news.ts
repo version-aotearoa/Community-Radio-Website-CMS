@@ -1,4 +1,5 @@
-import { slugify } from './shows';
+import { normalizeNewsSlug, NEWS_SLUG_MAX, slugify } from '$lib/slug';
+import { zonedDateStr, zonedWallTimeToUtcMs } from '$lib/time';
 import { DESCRIPTION_MAX, descriptionToText, sanitizeDescription } from './sanitize';
 
 export interface NewsRow {
@@ -21,6 +22,37 @@ export const NEWS_TITLE_MAX = 200;
 
 /** Max length of the stored image URL. */
 export const NEWS_IMAGE_MAX = 500;
+
+/** A post's slug is already taken by another post. */
+export class NewsSlugConflictError extends Error {
+	constructor(readonly slug: string) {
+		super('That slug is already used by another post.');
+		this.name = 'NewsSlugConflictError';
+	}
+}
+
+/** A slug was supplied but contains no usable characters. */
+export class NewsSlugInvalidError extends Error {
+	constructor() {
+		super(`Use letters, numbers and hyphens (up to ${NEWS_SLUG_MAX} characters).`);
+		this.name = 'NewsSlugInvalidError';
+	}
+}
+
+/**
+ * Unix seconds for a news date (`YYYY-MM-DD`), pinned to midday in the station
+ * timezone so the calendar date stays stable for every viewer.
+ */
+export function newsDateToSeconds(dateStr: string): number {
+	return Math.floor(zonedWallTimeToUtcMs(dateStr, 12 * 60) / 1000);
+}
+
+/** Normalise + validate an admin-supplied slug; throws when unusable. */
+function requireNewsSlug(input: string): string {
+	const slug = normalizeNewsSlug(input);
+	if (!slug) throw new NewsSlugInvalidError();
+	return slug;
+}
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -74,12 +106,32 @@ async function uniqueNewsId(db: D1Database, base: string): Promise<string> {
 
 export async function createNews(
 	db: D1Database,
-	input: { title: string; body?: string; image?: string | null; published?: boolean }
+	input: {
+		title: string;
+		body?: string;
+		image?: string | null;
+		published?: boolean;
+		/** Explicit slug; omitted/blank derives a unique one from the title. */
+		slug?: string | null;
+		/** Unix seconds; defaults to now. */
+		createdAt?: number;
+	}
 ): Promise<NewsRow> {
-	const t = now();
+	const t = input.createdAt ?? now();
 	const title = input.title.trim().slice(0, NEWS_TITLE_MAX);
 	const image = input.image?.trim().slice(0, NEWS_IMAGE_MAX) || null;
-	const id = await uniqueNewsId(db, slugify(title));
+
+	let id: string;
+	const explicit = input.slug?.trim() ? requireNewsSlug(input.slug) : '';
+	if (explicit) {
+		if (await db.prepare('SELECT id FROM news_post WHERE id = ?').bind(explicit).first()) {
+			throw new NewsSlugConflictError(explicit);
+		}
+		id = explicit;
+	} else {
+		id = await uniqueNewsId(db, slugify(title));
+	}
+
 	await db
 		.prepare(
 			`INSERT INTO news_post (id, title, body, image, published, created_at, updated_at)
@@ -101,9 +153,19 @@ export async function createNews(
 export async function updateNews(
 	db: D1Database,
 	id: string,
-	input: { title?: string; body?: string; image?: string | null; published?: boolean }
+	input: {
+		title?: string;
+		body?: string;
+		image?: string | null;
+		published?: boolean;
+		slug?: string;
+		createdAt?: number;
+	}
 ): Promise<NewsRow | null> {
-	const existing = await db.prepare('SELECT * FROM news_post WHERE id = ?').bind(id).first();
+	const existing = (await db
+		.prepare('SELECT * FROM news_post WHERE id = ?')
+		.bind(id)
+		.first()) as NewsRow | null;
 	if (!existing) return null;
 	const t = now();
 	const cols: string[] = [];
@@ -112,6 +174,19 @@ export async function updateNews(
 		cols.push(`${col} = ?`);
 		vals.push(val);
 	};
+
+	// A slug edit renames the primary key, so hearts move with it in one batch.
+	let nextId = id;
+	if (input.slug !== undefined) {
+		const slug = requireNewsSlug(input.slug);
+		if (slug !== id) {
+			const taken = await db.prepare('SELECT id FROM news_post WHERE id = ?').bind(slug).first();
+			if (taken) throw new NewsSlugConflictError(slug);
+			nextId = slug;
+			push('id', slug);
+		}
+	}
+
 	if (input.title !== undefined) {
 		push('title', input.title.trim().slice(0, NEWS_TITLE_MAX));
 	}
@@ -125,9 +200,26 @@ export async function updateNews(
 	if (input.published !== undefined) {
 		push('published', input.published ? 1 : 0);
 	}
+	if (input.createdAt !== undefined) {
+		// Keep the exact instant when the calendar date is unchanged: the form
+		// only offers day precision, so a re-save must not reshuffle same-day posts.
+		const row = existing;
+		if (zonedDateStr(row.created_at) !== zonedDateStr(input.createdAt)) {
+			push('created_at', input.createdAt);
+		}
+	}
 	push('updated_at', t);
-	await db.prepare(`UPDATE news_post SET ${cols.join(', ')} WHERE id = ?`).bind(...vals, id).run();
-	return getNews(db, id);
+
+	const statements = [
+		db.prepare(`UPDATE news_post SET ${cols.join(', ')} WHERE id = ?`).bind(...vals, id)
+	];
+	if (nextId !== id) {
+		statements.push(
+			db.prepare('UPDATE news_heart SET post_id = ? WHERE post_id = ?').bind(nextId, id)
+		);
+	}
+	await db.batch(statements);
+	return getNews(db, nextId);
 }
 
 export async function deleteNews(db: D1Database, id: string): Promise<boolean> {

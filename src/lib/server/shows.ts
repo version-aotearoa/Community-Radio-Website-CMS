@@ -1,3 +1,5 @@
+import { slugify } from '$lib/slug';
+
 export interface ShowRow {
 	id: string;
 	dj_id: string;
@@ -929,15 +931,7 @@ export async function findOverlappingShows(
 }
 
 /** URL-safe slug from a title (lowercase, spaces/others → hyphens). */
-export function slugify(title: string): string {
-	return (
-		title
-			.trim()
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-+|-+$/g, '') || 'show'
-	);
-}
+export { slugify };
 
 /** Unique slug id: base, then base-2, base-3, … until unused. */
 async function uniqueShowId(db: D1Database, base: string): Promise<string> {
