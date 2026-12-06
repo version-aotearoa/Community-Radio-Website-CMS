@@ -1,5 +1,13 @@
 import { json } from '@sveltejs/kit';
-import { deleteNews, getNews, updateNews } from '$lib/server/news';
+import {
+	deleteNews,
+	getNews,
+	NewsSlugConflictError,
+	NewsSlugInvalidError,
+	newsDateToSeconds,
+	updateNews
+} from '$lib/server/news';
+import { isDateStr } from '$lib/time';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ params, request, locals, platform }) => {
@@ -10,8 +18,17 @@ export const POST: RequestHandler = async ({ params, request, locals, platform }
 		body?: unknown;
 		image?: unknown;
 		published?: unknown;
+		slug?: unknown;
+		date?: unknown;
 	};
-	const input: { title?: string; body?: string; image?: string | null; published?: boolean } = {};
+	const input: {
+		title?: string;
+		body?: string;
+		image?: string | null;
+		published?: boolean;
+		slug?: string;
+		createdAt?: number;
+	} = {};
 	if (body.title !== undefined) {
 		if (typeof body.title !== 'string') return json({ error: 'title must be a string' }, { status: 400 });
 		if (!body.title.trim()) return json({ error: 'Give the post a title.' }, { status: 400 });
@@ -33,10 +50,35 @@ export const POST: RequestHandler = async ({ params, request, locals, platform }
 		}
 		input.published = body.published;
 	}
+	if (body.slug !== undefined) {
+		if (typeof body.slug !== 'string') return json({ error: 'slug must be a string' }, { status: 400 });
+		if (!body.slug.trim()) return json({ error: 'Give the post a slug.' }, { status: 400 });
+		input.slug = body.slug;
+	}
+	if (body.date !== undefined) {
+		if (typeof body.date !== 'string') {
+			return json({ error: 'date must be YYYY-MM-DD' }, { status: 400 });
+		}
+		const date = body.date.trim();
+		if (date && !isDateStr(date)) {
+			return json({ error: 'date must be a real YYYY-MM-DD date' }, { status: 400 });
+		}
+		if (date) input.createdAt = newsDateToSeconds(date);
+	}
 
-	const updated = await updateNews(platform!.env.DB, params.id, input);
-	if (!updated) return json({ error: 'Not found' }, { status: 404 });
-	return json(updated);
+	try {
+		const updated = await updateNews(platform!.env.DB, params.id, input);
+		if (!updated) return json({ error: 'Not found' }, { status: 404 });
+		return json(updated);
+	} catch (error) {
+		if (error instanceof NewsSlugConflictError) {
+			return json({ error: error.message }, { status: 409 });
+		}
+		if (error instanceof NewsSlugInvalidError) {
+			return json({ error: error.message }, { status: 400 });
+		}
+		throw error;
+	}
 };
 
 export const DELETE: RequestHandler = async ({ params, locals, platform }) => {
