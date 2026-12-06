@@ -1146,7 +1146,6 @@
 <style>
 	.page {
 		padding: var(--vr-pad);
-		max-width: 56rem;
 	}
 
 	.page-head {
