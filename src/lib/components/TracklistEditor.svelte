@@ -1327,7 +1327,6 @@
 <style>
 	.page {
 		padding: 2rem;
-		max-width: 76rem;
 	}
 
 	.editor-head {
@@ -1662,5 +1661,31 @@
 	.notice.warn {
 		border-style: dashed;
 		color: var(--vr-muted);
+	}
+
+	/* Phones: the editor fills the screen. Text, tabs and forms keep the
+	   standard 1rem gutter; the replay strip and tracklist grid bleed to the
+	   edges so the grid gets the full width. */
+	@media (max-width: 720px) {
+		.page {
+			padding: 0 0 1rem;
+		}
+
+		.page > * {
+			margin-left: var(--vr-pad);
+			margin-right: var(--vr-pad);
+		}
+
+		.page > .replay-strip,
+		.page > .grid-wrap {
+			margin-left: 0;
+			margin-right: 0;
+			border-left: none;
+			border-right: none;
+		}
+
+		.grid-wrap {
+			padding: 0.5rem;
+		}
 	}
 </style>
