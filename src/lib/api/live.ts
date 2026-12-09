@@ -9,10 +9,21 @@ export interface LivePayload {
 		artist: string | null;
 		text: string | null;
 		art: string | null;
+		/** 24-hex AzuraCast track id from the art URL (re-air identity). */
+		trackId?: string | null;
 		playedAt: number | null;
 		duration: number | null;
 		elapsed: number | null;
 		remaining: number | null;
+	} | null;
+	/** The episode a re-airing recording belongs to, when we can resolve it. */
+	episode?: {
+		id: string;
+		showId: string;
+		date: string;
+		/** Episode title, or the show title when the episode has none. */
+		title: string;
+		showTitle: string;
 	} | null;
 	trackShow: { id: string; title: string } | null;
 	/** Show matched from our schedule/roster while a DJ is live (streamer name). */

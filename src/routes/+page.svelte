@@ -18,9 +18,15 @@
 	const isPlaying = $derived($streamPlaying);
 	const isLiveNow = $derived(livePayload?.live.isLive ?? false);
 
+	const episode = $derived(!isLiveNow ? (livePayload?.episode ?? null) : null);
 	const heroTitle = $derived(
-		livePayload?.onAir?.title ?? livePayload?.liveShow?.title ?? 'Sounds for the between times'
+		episode
+			? episode.title === episode.showTitle
+				? `${episode.showTitle} · ${episode.date}`
+				: episode.title
+			: (livePayload?.onAir?.title ?? livePayload?.liveShow?.title ?? 'Sounds for the between times')
 	);
+	const heroHref = $derived(episode ? `/shows/${episode.showId}/${episode.id}` : null);
 	const heroArt = $derived(liveArtOf(livePayload, isLiveNow));
 
 	function fmtBroadcastDate(dateStr: string) {
@@ -100,7 +106,9 @@
 	<div class="hero-content">
 		<div>
 			<span class="sticker hero-sticker">{isLiveNow ? 'On air now' : 'Streaming now'}</span>
-			<h1 class="hero-title">{heroTitle}</h1>
+			<h1 class="hero-title">
+				{#if heroHref}<a href={heroHref}>{heroTitle}</a>{:else}{heroTitle}{/if}
+			</h1>
 			<p class="hero-meta mono">Version Radio · Aotearoa</p>
 		</div>
 		<div class="hero-actions">
@@ -380,6 +388,17 @@
 		letter-spacing: -0.01em;
 		text-transform: uppercase;
 		max-width: 26ch;
+	}
+
+	.hero-title a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.hero-title a:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 0.06em;
+		text-underline-offset: 0.12em;
 	}
 
 	.hero-meta {

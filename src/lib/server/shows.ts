@@ -36,6 +36,8 @@ export interface BroadcastRow {
 	duration_minutes: number;
 	interval_weeks: number;
 	replay_url: string | null;
+	/** 24-hex AzuraCast track id parsed out of replay_url (migrations/0036). */
+	replay_track_id: string | null;
 	/** Optional episode title (migrations/0034); null falls back to the show title. */
 	title: string | null;
 	description: string;
@@ -433,9 +435,52 @@ export async function resolveBroadcastForShow(
 }
 
 /**
+ * The episode a recording belongs to, looked up by its AzuraCast track id.
+ *
+ * The id is present in both the on-demand download URL and the art URL the
+ * live stream reports while a recording re-airs, so this is how /api/live
+ * turns "a recording is streaming" into "this episode is on air".
+ */
+export interface EpisodeRef {
+	id: string;
+	showId: string;
+	date: string;
+	/** Episode title when set, else the show title. */
+	title: string;
+	showTitle: string;
+}
+
+export async function getEpisodeByReplayTrackId(
+	db: D1Database,
+	trackId: string | null | undefined
+): Promise<EpisodeRef | null> {
+	if (!trackId) return null;
+	const row = await db
+		.prepare(
+			`SELECT b.id, b.show_id, b.date,
+			        COALESCE(NULLIF(b.title, ''), s.title) AS title,
+			        s.title AS show_title
+			 FROM broadcast b
+			 JOIN show s ON s.id = b.show_id
+			 WHERE b.replay_track_id = ? AND b.cancelled = 0
+			 LIMIT 1`
+		)
+		.bind(trackId)
+		.first<{ id: string; show_id: string; date: string; title: string; show_title: string }>();
+	if (!row) return null;
+	return {
+		id: row.id,
+		showId: row.show_id,
+		date: row.date,
+		title: row.title,
+		showTitle: row.show_title
+	};
+}
+
+/**
  * Store (or clear) a broadcast's replay link. Accepts a bare track id or a raw
- * on-demand download URL; stores the canonical absolute play URL.
- * Returns the stored value (null when cleared).
+ * on-demand download URL; stores the canonical absolute play URL and the parsed
+ * track id it maps to. Returns the stored value (null when cleared).
  */
 export async function setBroadcastReplayUrl(
 	db: D1Database,
@@ -443,9 +488,10 @@ export async function setBroadcastReplayUrl(
 	url: string | null
 ): Promise<string | null> {
 	const replay_url = url ? replayPlayUrl(url) : null;
+	const replay_track_id = replay_url ? extractReplayTrackId(replay_url) : null;
 	await db
-		.prepare('UPDATE broadcast SET replay_url = ?, updated_at = ? WHERE id = ?')
-		.bind(replay_url, now(), broadcastId)
+		.prepare('UPDATE broadcast SET replay_url = ?, replay_track_id = ?, updated_at = ? WHERE id = ?')
+		.bind(replay_url, replay_track_id, now(), broadcastId)
 		.run();
 	return replay_url;
 }
@@ -1002,10 +1048,11 @@ export async function createShow(
 		if (replayRaw && !replayUrl) {
 			throw new Error('Paste a track id (24 hex chars) or an on-demand download link.');
 		}
+		const replayTrackId = replayUrl ? extractReplayTrackId(replayUrl) : null;
 		await db
 			.prepare(
-				`INSERT INTO broadcast (id, show_id, date, start_minutes, duration_minutes, interval_weeks, replay_url, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				`INSERT INTO broadcast (id, show_id, date, start_minutes, duration_minutes, interval_weeks, replay_url, replay_track_id, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.bind(
 				`${id}-${input.date!}`,
@@ -1015,6 +1062,7 @@ export async function createShow(
 				input.durationMinutes,
 				intervalWeeks,
 				replayUrl,
+				replayTrackId,
 				t,
 				t
 			)
