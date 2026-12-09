@@ -213,7 +213,9 @@
 
 	// A re-air's encoder metadata usually repeats the show name, so the title
 	// line above the "On air: <show>" link would duplicate it — drop it then.
-	const onAirLine = $derived(!mediaMode && !isLive && !!onAirHref);
+	// A resolved episode is different: its name goes in the title line and the
+	// link reads "View episode", so both lines earn their place.
+	const onAirLine = $derived(!mediaMode && !isLive && !!onAirHref && !episodeLink);
 
 	// ---- iOS lock-screen / notification metadata (Media Session) ----
 	// Live has no finite timeline, so position state and seek actions are only
@@ -992,8 +994,15 @@
 		// A live DJ's stream metadata can be stale until the encoder sends new
 		// metadata, so while live we show the DB show identity (or the streamer
 		// name) instead of the raw nowPlaying text.
-		if (identity) return identity.title;
+		if (identity) return identity.djName ? `${identity.title} — ${identity.djName}` : identity.title;
 		if (isLive) return livePayload?.live.streamerName || 'Live now';
+		// A re-air of a known episode: name the episode in the title line, so the
+		// link below can read as an action ("View episode") instead of repeating it.
+		if (episodeLink) {
+			return episodeLink.title === episodeLink.showTitle
+				? `${episodeLink.showTitle} · ${episodeLink.date}`
+				: episodeLink.title;
+		}
 		if (livePayload?.nowPlaying?.title) {
 			return `${livePayload.nowPlaying.title}${livePayload.nowPlaying.artist ? ` — ${livePayload.nowPlaying.artist}` : ''}`;
 		}
@@ -1231,10 +1240,18 @@
 				{#if !mediaMode}
 					{#if isLive}
 						{#if identity}
-							<a class="showlink" href={`/shows/${identity.id}`} title={identity.title}>
-								{identity.djName ?? livePayload?.live.streamerName ?? 'Live on air'}
+							<a class="showlink showlink-onair" href={`/shows/${identity.id}`} title={identity.title}>
+								View show <ArrowChip dir="right" />
 							</a>
 						{/if}
+					{:else if episodeLink && onAirHref}
+						<a
+							class="showlink showlink-onair"
+							href={onAirHref}
+							title={`${episodeLink.showTitle} · ${episodeLink.date}`}
+						>
+							View episode <ArrowChip dir="right" />
+						</a>
 					{:else if onAirHref && onAirLabel}
 						<a class="showlink showlink-onair" href={onAirHref}>On air: {onAirLabel}</a>
 					{/if}
@@ -1416,9 +1433,17 @@
 					{#if isLive}
 						{#if identity}
 							<a class="showlink mono" href={`/shows/${identity.id}`} title={identity.title}>
-								{identity.djName ?? 'Live on air'}
+								View show
 							</a>
 						{/if}
+					{:else if episodeLink && onAirHref}
+						<a
+							class="showlink mono"
+							href={onAirHref}
+							title={`${episodeLink.showTitle} · ${episodeLink.date}`}
+						>
+							View episode
+						</a>
 					{:else if onAirHref && onAirLabel}
 						<a class="showlink mono" href={onAirHref}>On air: {onAirLabel}</a>
 					{:else if livePayload?.live?.streamerName}
