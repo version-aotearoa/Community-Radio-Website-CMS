@@ -26,7 +26,16 @@
 				: episode.title
 			: (livePayload?.onAir?.title ?? livePayload?.liveShow?.title ?? 'Sounds for the between times')
 	);
-	const heroHref = $derived(episode ? `/shows/${episode.showId}/${episode.id}` : null);
+	const liveShowId = $derived(
+		isLiveNow ? (livePayload?.onAir?.id ?? livePayload?.liveShow?.id ?? null) : null
+	);
+	const heroHref = $derived(
+		episode
+			? `/shows/${episode.showId}/${episode.id}`
+			: liveShowId
+				? `/shows/${liveShowId}`
+				: null
+	);
 	const heroArt = $derived(liveArtOf(livePayload, isLiveNow));
 
 	function fmtBroadcastDate(dateStr: string) {
