@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { findOverlappingShows, getShow, replayPlayUrl, weekdayOf } from '$lib/server/shows';
+import { extractReplayTrackId } from '$lib/azuracast';
 import type { RequestHandler } from './$types';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,12 +55,24 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 	// Friendly slug: <show-id>-<date> — unique per show+date (UNIQUE constraint),
 	// so no collision; keeps episode URLs readable.
 	const id = `${showId}-${date}`;
+	const replayTrackId = replayUrl ? extractReplayTrackId(replayUrl) : null;
 	await db
 		.prepare(
-			`INSERT INTO broadcast (id, show_id, date, start_minutes, duration_minutes, interval_weeks, replay_url, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			`INSERT INTO broadcast (id, show_id, date, start_minutes, duration_minutes, interval_weeks, replay_url, replay_track_id, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		)
-		.bind(id, showId, date, startMinutes, durationMinutes, show.interval_weeks, replayUrl, t, t)
+		.bind(
+			id,
+			showId,
+			date,
+			startMinutes,
+			durationMinutes,
+			show.interval_weeks,
+			replayUrl,
+			replayTrackId,
+			t,
+			t
+		)
 		.run();
 
 	const overlap = await findOverlappingShows(db, {

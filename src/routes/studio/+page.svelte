@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { Button, Field, Text, Combo } from '@svar-ui/svelte-core';
 	import RichTextEditor from '$lib/components/RichTextEditor.svelte';
+	import ListenerStats from '$lib/components/ListenerStats.svelte';
 	import { episodeRoomKey, isChatRoom, parseEpisodeRoomKey } from '$lib/chat';
 	import { formatTrackTime } from '$lib/trackTime';
 	import { EVENT_TYPES } from '$lib/eventTypes';
@@ -174,7 +175,7 @@
 	let purgeName = $state('');
 	let adminError = $state('');
 
-	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat'] as const;
+	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners'] as const;
 	type StudioTab = (typeof STUDIO_TABS)[number];
 
 	const requestedTab = page.url.searchParams.get('tab');
@@ -947,6 +948,13 @@
 	</button>
 	<button class="tab" class:active={activeTab === 'chat'} onclick={() => selectTab('chat')}>
 		Chat
+	</button>
+	<button
+		class="tab"
+		class:active={activeTab === 'listeners'}
+		onclick={() => selectTab('listeners')}
+	>
+		Listeners
 	</button>
 </div>
 
@@ -1793,6 +1801,12 @@
 				{/if}
 			</div>
 		{/if}
+	</section>
+{/if}
+
+{#if isAdmin && activeTab === 'listeners'}
+	<section>
+		<ListenerStats />
 	</section>
 {/if}
 </div>

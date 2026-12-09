@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
-import { proxiedArtFromUrl } from '$lib/azuracast';
+import { proxiedArtFromUrl, extractArtTrackId } from '$lib/azuracast';
 import {
+	getEpisodeByReplayTrackId,
 	getNextBroadcast,
 	getOnAirBroadcast,
 	getSchedule,
@@ -88,6 +89,13 @@ export const GET: RequestHandler = async ({ platform, fetch: cfFetch }) => {
 			getNextBroadcast(db, now.date, now.minutes)
 		]);
 
+		// A re-air is a recording playing through the live stream; its art URL
+		// carries the same track id as the on-demand download, so we can name the
+		// episode instead of guessing the show from the (often stale) title.
+		const trackId = extractArtTrackId(typeof song.art === 'string' ? song.art : null);
+		const episode =
+			!live.is_live && trackId ? await getEpisodeByReplayTrackId(db, trackId) : null;
+
 		return json(
 			{
 				isOnline: Boolean(station.is_online ?? true),
@@ -100,6 +108,7 @@ export const GET: RequestHandler = async ({ platform, fetch: cfFetch }) => {
 					artist: typeof song.artist === 'string' ? song.artist : null,
 					text: typeof song.text === 'string' ? song.text : null,
 					art: proxiedArtFromUrl(typeof song.art === 'string' ? song.art : null),
+					trackId,
 					playedAt: typeof np.played_at === 'number' ? np.played_at : null,
 					duration: typeof np.duration === 'number' ? np.duration : null,
 					elapsed: typeof np.elapsed === 'number' ? np.elapsed : null,
@@ -107,6 +116,15 @@ export const GET: RequestHandler = async ({ platform, fetch: cfFetch }) => {
 				},
 				trackShow,
 				liveShow,
+				episode: episode
+					? {
+							id: episode.id,
+							showId: episode.showId,
+							date: episode.date,
+							title: episode.title,
+							showTitle: episode.showTitle
+						}
+					: null,
 				onAir: onAir
 					? {
 							id: onAir.show_id,

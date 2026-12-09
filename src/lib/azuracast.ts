@@ -163,6 +163,18 @@ export function episodeArtOrDefault(
 }
 
 const ART_FILE_RE = /([0-9a-f]{24}(?:-\d+)?)\.(?:jpg|jpeg|png|webp|avif)$/i;
+/** AzuraCast art URL: `/art/<24-hex>[-<cache-buster>].jpg` (query optional). */
+const ART_TRACK_RE = /\/art\/([0-9a-f]{24})(?:-\d+)?\.(?:jpg|jpeg|png|webp|avif)(?:[?#].*)?$/i;
+
+/**
+ * 24-hex track id embedded in an AzuraCast art URL (`/art/<id>-<ts>.jpg`).
+ * The live stream reports the art of whatever recording is playing, so this is
+ * how a re-air is matched to the episode it is replaying.
+ */
+export function extractArtTrackId(url: string | null | undefined): string | null {
+	const m = (url ?? '').trim().match(ART_TRACK_RE);
+	return m ? m[1].toLowerCase() : null;
+}
 
 /**
  * Convert a full AzuraCast art URL (e.g. the nowplaying `song.art`) to the

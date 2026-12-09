@@ -91,7 +91,10 @@ Point those at your instance and the rest follows: live HLS proxying, on-demand
 replay URLs, artwork, and waveform peaks are all derived from them.
 `AZURACAST_MEDIA_BASE` is only used for native HLS playback (iOS/Safari) and
 defaults to `AZURACAST_BASE` when you change the origin; a Cloudflare-proxied
-hostname in front of AzuraCast keeps that path fast from distant locations. The
+hostname in front of AzuraCast keeps that path fast from distant locations
+(the origin is in Amsterdam, ~4× slower per segment from NZ when hit directly).
+That proxy also means AzuraCast's own listener report sees Cloudflare's IPs, not
+listeners' — hence the separate website listener stats described below. The
 on-demand/replay endpoints used publicly need no API key; only waveform peaks
 send `AZURACAST_API_KEY` (a station key with access to media data), and the site
 falls back to a decorative waveform without it.
@@ -122,7 +125,7 @@ from it are rewritten in `normalizeAzuraCastArtUrl()`.
 | `GET /hls/version_radio/live.m3u8` | live audio (4 AAC variants, 52.8–352 kbps) | `src/lib/components/StreamPlayer.svelte` (`STREAM_URL`) |
 | `GET /api/station/version_radio/art/<file>` | artwork | `/media/[file]` (edge-cached, year immutable) |
 | `GET /api/station/1/ondemand/download/<track_id>` | replay audio (Range-capable, server-side seekable) | stored in `broadcast.replay_url` (`replayPlayUrl`) |
-| `/api/stream/[...path]` *(our route)* | same-origin passthrough for `/hls/`, `/media/`, `/api/station/` | hls.js XHR (Chrome/desktop) |
+| `/api/stream/[...path]` *(our route)* | same-origin passthrough for `/hls/`, `/media/`, `/api/station/` | hls.js XHR (Chrome/desktop); replay audio/artwork |
 
 - **Replay art** derives from the on-demand track id → `/media/<track_id>.jpg` (`replayArtFromUrl`); `show.image` may also be an AzuraCast-provided URL.
 - Admin replay fields accept a bare 24-hex track id or an on-demand URL (`extractReplayTrackId`).
@@ -136,6 +139,31 @@ from it are rewritten in `normalizeAzuraCastArtUrl()`.
 - Auth-gated AzuraCast endpoints (history, media detail) are **not** used.
 
 **Failure handling**: if AzuraCast is unreachable the site still loads — `/api/live` returns `isOnline: false`, `/media` art 404s, and live/replay playback is unavailable.
+
+### Listener stats (`/studio?tab=listeners`)
+
+Two figures, labelled so they never get confused:
+
+- **Website players** — measured by the app itself. `POST /api/presence` beats every
+  60 s while audio is *rendering* (not while buffering/paused), with a checkpoint
+  on seek/pause/`pagehide`. `GET /api/admin/listeners` aggregates live sessions
+  plus hourly/daily rollups. Streams count tabs; people count distinct browsers
+  (`localStorage` device id). Country/region come from Cloudflare — no IP or raw
+  user agent is stored, and only the derived `mobile|tablet|desktop` class is kept.
+- **Stream server total** — AzuraCast's own `/api/nowplaying` count. It also
+  includes apps/VLC listeners and AzuraCast's recording process (`ffmpeg`), so it
+  is not the website audience.
+
+Tables (`migrations/0037_listener_stats.sql`): `listener_session` (24 h of live
+state), `listener_hour`, `replay_hour`, `replay_play`, `geo_hour`, `listener_seen`.
+Rollups are written on every beat, so pruning sessions loses no history. Bandcamp
+queue tracks are deliberately untracked.
+
+Replay listening is attributed to the **episode**, not just the show: `broadcast.replay_track_id`
+(`migrations/0036_replay_track_id.sql`) holds the AzuraCast 24-hex track id from
+`replay_url`, and the same id appears in the art URL of the recording that is
+re-airing — so `/api/live` can name the episode and the player's "On air" link
+goes to `/shows/<show>/<broadcast>`.
 
 ## Video relay (Streamplace)
 

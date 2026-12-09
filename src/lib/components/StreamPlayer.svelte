@@ -22,7 +22,13 @@
 	import { live, startLivePolling } from '$lib/stores/live';
 	import { liveArtOf } from '$lib/api/live';
 	import { formatTrackTime } from '$lib/trackTime';
-	import { AZURACAST_MEDIA_BASE, AZURACAST_STATION_SHORTCODE, proxiedMediaUrl } from '$lib/azuracast';
+	import { AZURACAST_MEDIA_BASE, AZURACAST_STATION_SHORTCODE, extractReplayTrackId, proxiedMediaUrl } from '$lib/azuracast';
+	import {
+		setPresenceTarget,
+		setPresencePositionSource,
+		presenceCheckpoint,
+		type PresenceTarget
+	} from '$lib/listener-presence';
 	import SeekControl from '$lib/components/SeekControl.svelte';
 
 	/** Native HLS (Safari/iOS) uses the Cloudflare-proxied media host: iOS can't
@@ -93,6 +99,36 @@
 
 	const isLive = $derived(!mediaMode && livePayload?.live.isLive === true);
 
+	// ---- Listener stats presence ----
+	// Only real playback counts; Bandcamp queue tracks (no episode, no recording
+	// id) are deliberately untracked.
+	const presenceTarget = $derived.by((): PresenceTarget | null => {
+		if (!$streamPlaying) return null;
+		if (media) {
+			const recordingId = media.broadcastId ? null : extractReplayTrackId(media.url);
+			if (!media.broadcastId && !recordingId) return null;
+			return {
+				kind: 'on_demand',
+				broadcastId: media.broadcastId ?? null,
+				recordingId
+			};
+		}
+		if (isLive) return { kind: 'live', broadcastId: null, recordingId: null };
+		// A re-air: attribute the recording to its episode when /api/live matched it.
+		return {
+			kind: 're-air',
+			broadcastId: livePayload?.episode?.id ?? null,
+			recordingId: livePayload?.nowPlaying?.trackId ?? null
+		};
+	});
+	$effect(() => {
+		setPresenceTarget(presenceTarget);
+	});
+	$effect(() => {
+		const onDemand = mediaMode;
+		setPresencePositionSource(onDemand ? () => currentTime : null);
+	});
+
 	// Live shows prefer our own artwork (curated show image, then DJ avatar) over
 	// the encoder's now-playing art, which goes stale while a DJ is connected.
 	const artSource = $derived(media?.art ?? liveArtOf(livePayload, isLive));
@@ -108,9 +144,23 @@
 	}
 	/** Authoritative live identity from our DB: scheduled slot first, else a streamer-matched show. */
 	const identity = $derived(isLive ? (livePayload?.onAir ?? livePayload?.liveShow ?? null) : null);
+	/** The specific episode a re-air is replaying — preferred over the show link. */
+	const episodeLink = $derived(!isLive && !mediaMode ? (livePayload?.episode ?? null) : null);
 	/** Show context link: the live identity while a DJ is live, else text-matched/on-air for re-airs. */
 	const showLink = $derived(
 		isLive ? identity : (livePayload?.trackShow ?? livePayload?.onAir ?? null)
+	);
+	/** Where the "On air" line points: the episode page when we know the episode. */
+	const onAirHref = $derived(
+		episodeLink ? `/shows/${episodeLink.showId}/${episodeLink.id}` : showLink ? `/shows/${showLink.id}` : null
+	);
+	/** "On air" label: episode title, else show · date for an untitled episode. */
+	const onAirLabel = $derived(
+		episodeLink
+			? episodeLink.title === episodeLink.showTitle
+				? `${episodeLink.showTitle} · ${episodeLink.date}`
+				: episodeLink.title
+			: (showLink?.title ?? null)
 	);
 
 	const stationSticker = $derived(mediaMode ? 'Archive' : isLive ? 'Live now' : 'Replay');
@@ -163,7 +213,7 @@
 
 	// A re-air's encoder metadata usually repeats the show name, so the title
 	// line above the "On air: <show>" link would duplicate it — drop it then.
-	const onAirLine = $derived(!mediaMode && !isLive && !!showLink);
+	const onAirLine = $derived(!mediaMode && !isLive && !!onAirHref);
 
 	// ---- iOS lock-screen / notification metadata (Media Session) ----
 	// Live has no finite timeline, so position state and seek actions are only
@@ -268,6 +318,11 @@
 			} else {
 				title = livePayload?.live.streamerName || 'Version Radio';
 			}
+		} else if (episodeLink) {
+			// A re-air of a known episode: name the episode, not just the show.
+			const untitled = episodeLink.title === episodeLink.showTitle;
+			title = untitled ? `${episodeLink.showTitle} · ${episodeLink.date}` : episodeLink.title;
+			artist = untitled ? '' : episodeLink.showTitle;
 		} else if (livePayload?.onAir?.title) {
 			title = livePayload.onAir.title;
 			artist = livePayload.onAir.djName ?? livePayload.live.streamerName ?? '';
@@ -694,6 +749,11 @@
 				// Auto-advance the tracklist queue (no-op for live/replays).
 				void advancePlayQueue(media?.trackId ?? null);
 			});
+			// A seek must tell the stats server before the next beat: the jump is
+			// not listening time, and only an immediate beat pins the new playhead.
+			audioEl.addEventListener('seeked', () => {
+				if ($playback.kind === 'media') presenceCheckpoint();
+			});
 			audioEl.addEventListener('canplay', () => {
 				setLoading(false, 'event:canplay');
 				clearStallWatchdog();
@@ -948,8 +1008,12 @@
 	const shareContext = $derived(
 		media?.href
 			? { href: media.href, id: media?.show?.id ?? null, title: (media?.show?.title ?? media.title).replace(' — ', ' · ') }
-			: showLink
-				? { href: `/shows/${showLink.id}`, id: showLink.id, title: showLink.title }
+			: onAirHref && onAirLabel
+				? {
+						href: onAirHref,
+						id: episodeLink?.showId ?? showLink?.id ?? null,
+						title: onAirLabel
+					}
 				: { href: location.href, id: null, title: 'Version Radio' }
 	);
 
@@ -1171,8 +1235,8 @@
 								{identity.djName ?? livePayload?.live.streamerName ?? 'Live on air'}
 							</a>
 						{/if}
-					{:else if showLink}
-						<a class="showlink showlink-onair" href={`/shows/${showLink.id}`}>On air: {showLink.title}</a>
+					{:else if onAirHref && onAirLabel}
+						<a class="showlink showlink-onair" href={onAirHref}>On air: {onAirLabel}</a>
 					{/if}
 				{:else}
 					{#if media?.show}
@@ -1355,8 +1419,8 @@
 								{identity.djName ?? 'Live on air'}
 							</a>
 						{/if}
-					{:else if showLink}
-						<a class="showlink mono" href={`/shows/${showLink.id}`}>On air: {showLink.title}</a>
+					{:else if onAirHref && onAirLabel}
+						<a class="showlink mono" href={onAirHref}>On air: {onAirLabel}</a>
 					{:else if livePayload?.live?.streamerName}
 						<span class="showlink mono">{livePayload.live.streamerName}</span>
 					{/if}
