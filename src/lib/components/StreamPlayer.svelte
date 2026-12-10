@@ -154,12 +154,10 @@
 	const onAirHref = $derived(
 		episodeLink ? `/shows/${episodeLink.showId}/${episodeLink.id}` : showLink ? `/shows/${showLink.id}` : null
 	);
-	/** "On air" label: episode title, else show · date for an untitled episode. */
+	/** "On air" label: show · date (custom episode titles stay on the episode page). */
 	const onAirLabel = $derived(
 		episodeLink
-			? episodeLink.title === episodeLink.showTitle
-				? `${episodeLink.showTitle} · ${episodeLink.date}`
-				: episodeLink.title
+			? `${episodeLink.showTitle} · ${episodeLink.date}`
 			: (showLink?.title ?? null)
 	);
 
@@ -321,10 +319,10 @@
 				title = livePayload?.live.streamerName || 'Version Radio';
 			}
 		} else if (episodeLink) {
-			// A re-air of a known episode: name the episode, not just the show.
-			const untitled = episodeLink.title === episodeLink.showTitle;
-			title = untitled ? `${episodeLink.showTitle} · ${episodeLink.date}` : episodeLink.title;
-			artist = untitled ? '' : episodeLink.showTitle;
+			// A re-air of a known episode: show + date. The custom episode title is
+			// a fragment that needs the show context, so it is not used here.
+			title = `${episodeLink.showTitle} · ${episodeLink.date}`;
+			artist = '';
 		} else if (livePayload?.onAir?.title) {
 			title = livePayload.onAir.title;
 			artist = livePayload.onAir.djName ?? livePayload.live.streamerName ?? '';
@@ -996,13 +994,10 @@
 		// name) instead of the raw nowPlaying text.
 		if (identity) return identity.djName ? `${identity.title} — ${identity.djName}` : identity.title;
 		if (isLive) return livePayload?.live.streamerName || 'Live now';
-		// A re-air of a known episode: name the episode in the title line, so the
-		// link below can read as an action ("View episode") instead of repeating it.
-		if (episodeLink) {
-			return episodeLink.title === episodeLink.showTitle
-				? `${episodeLink.showTitle} · ${episodeLink.date}`
-				: episodeLink.title;
-		}
+		// A re-air of a known episode: show + date. Custom episode titles are
+		// fragments ("ft. local → Faulsk") and only work with the show around
+		// them, so they stay on the episode page as a byline.
+		if (episodeLink) return `${episodeLink.showTitle} · ${episodeLink.date}`;
 		if (livePayload?.nowPlaying?.title) {
 			return `${livePayload.nowPlaying.title}${livePayload.nowPlaying.artist ? ` — ${livePayload.nowPlaying.artist}` : ''}`;
 		}
