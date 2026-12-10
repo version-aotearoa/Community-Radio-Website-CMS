@@ -329,19 +329,10 @@
 				{#each upcoming as b (b.id)}
 					<li class="broadcast" class:today={b.date === data.today}>
 						<header>
-							{#if b.title}
-								<strong>{b.title}</strong>
-								<span class="mono">
-									{fmtCardDate(b.date)} · {fmtTime(b.start_minutes)}–{fmtTime(
-										b.start_minutes + b.duration_minutes
-									)}
-								</span>
-							{:else}
-								<strong>{fmtCardDate(b.date)}</strong>
-								<span class="mono">
-									{fmtTime(b.start_minutes)}–{fmtTime(b.start_minutes + b.duration_minutes)}
-								</span>
-							{/if}
+							<strong>{fmtCardDate(b.date)}</strong>
+							<span class="mono">
+								{fmtTime(b.start_minutes)}–{fmtTime(b.start_minutes + b.duration_minutes)}
+							</span>
 						{#if b.cancelled}
 							<span class="tag-cancelled mono">Cancelled</span>
 						{/if}
@@ -366,7 +357,7 @@
 						<a
 							class="past-art"
 							href={`/shows/${show.id}/${b.id}`}
-							aria-label={`View ${b.title ?? fmtDate(b.date)} episode`}
+							aria-label={`View episode from ${fmtDate(b.date)}`}
 						>
 							{#if epArt}
 								<img
@@ -388,9 +379,6 @@
 						</a>
 						<div class="past-body">
 							<header>
-								{#if b.title}
-									<strong>{b.title}</strong>
-								{/if}
 								{#if b.cancelled}
 									<span class="tag-cancelled mono">Cancelled</span>
 								{/if}
@@ -786,15 +774,6 @@
 		/* Stacked cards are left-aligned, including the upcoming card's time. */
 		.broadcast header > span:not(.tag-cancelled) {
 			margin-left: 0;
-		}
-
-		/* A very long title can't grow the card beyond its neighbours. */
-		.broadcast.past header strong {
-			display: -webkit-box;
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
-			-webkit-box-orient: vertical;
-			overflow: hidden;
 		}
 
 		/* Top-align the card body: with a shared min-height, centring pushed
