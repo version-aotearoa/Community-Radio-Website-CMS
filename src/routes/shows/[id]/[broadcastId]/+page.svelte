@@ -1104,7 +1104,7 @@
 							{/if}
 						</span>
 						<span class="more-text">
-							<span class="more-title">{b.title ?? show.title}</span>
+							<span class="more-title">{show.title}</span>
 							<span class="more-date mono">{fmtShortDate(b.date)}</span>
 						</span>
 						<ArrowChip dir="up-right" />
