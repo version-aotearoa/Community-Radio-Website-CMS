@@ -21,9 +21,7 @@
 	const episode = $derived(!isLiveNow ? (livePayload?.episode ?? null) : null);
 	const heroTitle = $derived(
 		episode
-			? episode.title === episode.showTitle
-				? `${episode.showTitle} · ${episode.date}`
-				: episode.title
+			? `${episode.showTitle} · ${episode.date}`
 			: (livePayload?.onAir?.title ?? livePayload?.liveShow?.title ?? 'Sounds for the between times')
 	);
 	const liveShowId = $derived(

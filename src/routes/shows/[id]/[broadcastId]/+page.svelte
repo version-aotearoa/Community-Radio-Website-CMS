@@ -33,6 +33,13 @@
 	const show = $derived(data.show);
 	const broadcast = $derived(data.broadcast);
 	const tracks = $derived(data.tracks);
+	/**
+	 * Document/share title. The custom episode title is a fragment ("ft. local →
+	 * Faulsk"), so the show always leads; the byline follows when there is one.
+	 */
+	const pageTitle = $derived(
+		broadcast.title ? `${show.title} — ${broadcast.title}` : show.title
+	);
 	// Episode art, defaulting to the show's (DJ) image when the episode has none.
 	// Fallback chain for a failed artwork load: our show image, then the DJ
 	// avatar. `artOnError` appends the general show image as the last resort.
@@ -676,11 +683,11 @@
 </script>
 
 <svelte:head>
-	<title>{broadcast.title ?? show.title} — {fmtDate(broadcast.date)} — Version Radio</title>
+	<title>{pageTitle} — {fmtDate(broadcast.date)} — Version Radio</title>
 </svelte:head>
 
 <Seo
-	title={`${broadcast.title ?? show.title} — ${fmtDate(broadcast.date)}`}
+	title={`${pageTitle} — ${fmtDate(broadcast.date)}`}
 	description={show.pageContentText || show.description || undefined}
 	image={artUrl ?? show.image}
 	url={page.url.pathname}
@@ -778,7 +785,10 @@
 		<p class="episode-error mono">{episodeError}</p>
 	{/if}
 
-	<h1 class="h-lg">{broadcast.title ?? show.title}</h1>
+	<h1 class="h-lg">{show.title}</h1>
+	{#if broadcast.title}
+		<p class="episode-byline">{broadcast.title}</p>
+	{/if}
 	<p class="meta mono">
 		<strong>{fmtDate(broadcast.date)}</strong>
 		· {fmtTime(broadcast.start_minutes)}–{fmtTime(
@@ -842,7 +852,7 @@
 		<div class="replay-actions">
 			<ShowActions
 				showId={show.id}
-				showTitle={`${broadcast.title ?? show.title} — ${fmtDate(broadcast.date)}`}
+				showTitle={`${pageTitle} — ${fmtDate(broadcast.date)}`}
 				followed={data.followed}
 				user={data.user}
 				episode={{ broadcastId: broadcast.id }}
@@ -1200,6 +1210,13 @@
 	.back:hover {
 		color: var(--vr-text);
 		text-decoration: underline;
+	}
+
+	.episode-byline {
+		margin: 0.4rem 0 0;
+		font-size: clamp(1rem, 1.4vw, 1.25rem);
+		color: var(--vr-muted);
+		max-width: 60ch;
 	}
 
 	.meta {
