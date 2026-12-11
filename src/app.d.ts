@@ -41,6 +41,8 @@ declare global {
 			user: App.Locals['user'];
 			/** One-shot notice: the path a 404 was bounced home from. */
 			missing?: string | null;
+			/** Document title for standalone pages (embed routes); layout falls back to SITE_TITLE. */
+			embedTitle?: string | null;
 		}
 	}
 

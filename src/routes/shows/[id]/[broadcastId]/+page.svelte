@@ -40,6 +40,24 @@
 	const pageTitle = $derived(
 		broadcast.title ? `${show.title} — ${broadcast.title}` : show.title
 	);
+
+	/* ---- Embed code (host this episode on another site) ---- */
+	let embedOpen = $state(false);
+	let embedCopied = $state(false);
+	const embedSrc = $derived(`${page.url.origin}/embed/episode/${show.id}/${broadcast.id}`);
+	const embedSnippet = $derived(
+		`<iframe src="${embedSrc}" width="100%" height="140" style="border:0;max-width:520px" title="${`${show.title} — ${fmtDate(broadcast.date)}`.replace(/"/g, '&quot;')}" loading="lazy"></iframe>`
+	);
+
+	async function copyEmbed() {
+		try {
+			await navigator.clipboard.writeText(embedSnippet);
+			embedCopied = true;
+			setTimeout(() => (embedCopied = false), 1600);
+		} catch {
+			/* clipboard blocked — the code stays selectable in the textarea */
+		}
+	}
 	// Episode art, defaulting to the show's (DJ) image when the episode has none.
 	// Fallback chain for a failed artwork load: our show image, then the DJ
 	// avatar. `artOnError` appends the general show image as the last resort.
@@ -693,6 +711,12 @@
 	url={page.url.pathname}
 />
 
+<svelte:window
+	onkeydown={(e) => {
+		if (embedOpen && e.key === 'Escape') embedOpen = false;
+	}}
+/>
+
 {#snippet markCell(t: TrackRow)}
 	{#if hasMarks}
 		{#if t.mark_seconds !== null}
@@ -863,6 +887,9 @@
 				hintExternal
 				onHintChange={(h) => (loginHint = h)}
 			/>
+			{#if broadcast.replay_url}
+				<button class="btn-outline embed-open" onclick={() => (embedOpen = true)}>Embed</button>
+			{/if}
 			{#if loginHint?.show}
 				<div class="login-hint hint-row">
 					{loginHint.kind === 'follow'
@@ -1113,6 +1140,30 @@
 			{/each}
 		</ul>
 	</section>
+{/if}
+
+{#if embedOpen}
+	<div class="embed-backdrop">
+		<div
+			class="embed-dialog"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="embed-title"
+		>
+			<h2 id="embed-title" class="h-sm">Embed this episode</h2>
+			<p class="embed-lead">
+				Paste this into your site or blog. The player streams the recording and links back
+				to this page.
+			</p>
+			<textarea class="embed-code mono" readonly rows="4">{embedSnippet}</textarea>
+			<div class="embed-actions">
+				<button class="btn-outline" onclick={copyEmbed}>
+					{embedCopied ? 'Copied' : 'Copy code'}
+				</button>
+				<button class="btn-outline" onclick={() => (embedOpen = false)}>Close</button>
+			</div>
+		</div>
+	</div>
 {/if}
 
 {#if deepLinkPrompt}
@@ -1915,5 +1966,59 @@
 	.more-date {
 		color: var(--vr-faint);
 		font-size: 0.78rem;
+	}
+
+	.embed-open {
+		font-size: 0.7rem;
+		padding: 0.25rem 0.6rem;
+	}
+
+	.embed-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 60;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1rem;
+		background: rgba(0, 0, 0, 0.72);
+	}
+
+	.embed-dialog {
+		width: min(34rem, 100%);
+		background: var(--vr-surface);
+		border: 1px solid var(--vr-line);
+		padding: 1.25rem 1.4rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.embed-dialog h2 {
+		margin: 0;
+	}
+
+	.embed-lead {
+		margin: 0;
+		font-size: 0.82rem;
+		color: var(--vr-muted);
+	}
+
+	.embed-code {
+		width: 100%;
+		box-sizing: border-box;
+		resize: vertical;
+		background: var(--vr-bg-deep);
+		color: var(--vr-text);
+		border: 1px solid var(--vr-border);
+		padding: 0.6rem;
+		font-size: 0.72rem;
+		line-height: 1.5;
+	}
+
+	.embed-actions {
+		display: flex;
+		gap: 0.5rem;
+		justify-content: flex-end;
 	}
 </style>

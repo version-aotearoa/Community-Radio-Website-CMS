@@ -130,6 +130,8 @@
 	// Current path for highlighting the active nav link (prefix match so
 	// sub-pages keep their parent item highlighted).
 	const path = $derived(page.url.pathname);
+	/** Embed routes render standalone: no site chrome, no PWA, no player. */
+	const isEmbed = $derived(path.startsWith('/embed/'));
 
 	function closeMenu() {
 		menuOpen = false;
@@ -147,10 +149,12 @@
 	}
 
 	onMount(() => {
-		initPwa();
-		initBannerDismissed();
-		registerServiceWorker();
-		void loadBuildId();
+		if (!isEmbed) {
+			initPwa();
+			initBannerDismissed();
+			registerServiceWorker();
+			void loadBuildId();
+		}
 
 		// Tap/click outside the mobile menu (or the toggle) closes it.
 		// Also covers the player bar: its expand chev is outside the menu,
@@ -202,10 +206,13 @@
 </script>
 
 <svelte:head>
-	<title>{SITE_TITLE}</title>
+	<title>{page.data.embedTitle || SITE_TITLE}</title>
 </svelte:head>
 
 <WillowDark fonts={false}>
+	{#if isEmbed}
+		{@render children()}
+	{:else}
 	<div class="shell">
 		<header class="site-header">
 			<a class="brand" href="/" aria-label="Version Radio home" onclick={requestCollapsePlayer}>
@@ -331,13 +338,16 @@
 			</div>
 		{/if}
 	</div>
+	{/if}
 </WillowDark>
 
-<div class="rotate-notice" class:show={rotateBlocked} role="status" aria-live="polite">
+{#if !isEmbed}
+	<div class="rotate-notice" class:show={rotateBlocked} role="status" aria-live="polite">
 	<img class="rotate-logo" src="/version-logo.svg" alt="VERSION" />
 	<p class="rotate-title">Please rotate your device</p>
 	<span class="mono">Version Radio is built for portrait</span>
 </div>
+{/if}
 
 {#if missingPath}
 	<dialog
