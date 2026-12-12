@@ -875,15 +875,18 @@
 				>No longer available</span
 			>
 		{:else if broadcast.replay_url}
-			<button class="replay-btn" class:playing={replayActive()} onclick={toggleReplay}>
-				{#if replayActive()}
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0zM15 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0z" fill="currentColor" /></svg>
-					Pause
-				{:else}
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" /></svg>
-					Replay
-				{/if}
-			</button>
+			<div class="replay-controls">
+				<button class="replay-btn" class:playing={replayActive()} onclick={toggleReplay}>
+					{#if replayActive()}
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0zM15 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0z" fill="currentColor" /></svg>
+						Pause
+					{:else}
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" /></svg>
+						Replay
+					{/if}
+				</button>
+				<button class="btn-outline embed-open" onclick={() => (embedOpen = true)}>Embed</button>
+			</div>
 		{/if}
 		<div class="replay-actions">
 			<ShowActions
@@ -899,9 +902,6 @@
 				hintExternal
 				onHintChange={(h) => (loginHint = h)}
 			/>
-			{#if broadcast.replay_url}
-				<button class="btn-outline embed-open" onclick={() => (embedOpen = true)}>Embed</button>
-			{/if}
 			{#if loginHint?.show}
 				<div class="login-hint hint-row">
 					{loginHint.kind === 'follow'
@@ -1572,10 +1572,19 @@
 		align-items: flex-start;
 	}
 
-	.replay > .replay-btn,
 	.replay > .replay-unavailable {
 		grid-area: replay;
 		justify-self: start;
+	}
+
+	/* Replay + Embed sit inline under the actions column. */
+	.replay-controls {
+		grid-area: replay;
+		justify-self: start;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
 	}
 
 	.episode-desc {
@@ -1800,7 +1809,10 @@
 			justify-content: flex-start;
 		}
 
-		.replay > .replay-btn,
+		.replay-controls {
+			justify-self: end;
+		}
+
 		.replay > .replay-unavailable {
 			justify-self: end;
 		}
@@ -1981,8 +1993,11 @@
 	}
 
 	.embed-open {
-		font-size: 0.7rem;
-		padding: 0.25rem 0.6rem;
+		/* Match the Replay button so the pair reads as one control group. */
+		font-size: 0.75rem;
+		padding: 0.35rem 0.9rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
 	}
 
 	.embed-backdrop {
