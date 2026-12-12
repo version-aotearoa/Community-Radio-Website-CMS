@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { getBroadcast, getShow, getTracklist } from '$lib/server/shows';
 import { episodeArtOrDefault, proxiedMediaUrl } from '$lib/azuracast';
+import { isBandcampPageUrl } from '$lib/bandcamp';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -36,7 +37,8 @@ export const load: PageServerLoad = async ({ params, platform, setHeaders }) => 
 			id: track.id,
 			title: track.title,
 			artist: track.artist,
-			markSeconds: track.mark_seconds as number
+			markSeconds: track.mark_seconds as number,
+			bandcampUrl: isBandcampPageUrl(track.url ?? '') ? track.url : null
 		}))
 		.sort((a, b) => a.markSeconds - b.markSeconds);
 

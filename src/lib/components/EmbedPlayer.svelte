@@ -13,6 +13,8 @@
 		title: string;
 		artist: string;
 		markSeconds: number;
+		/** Bandcamp page for this track, when it has one. */
+		bandcampUrl: string | null;
 	}
 
 	interface Props {
@@ -232,10 +234,9 @@
 		{#if tracksOpen}
 			<ul id="embed-tracklist" class="tracks">
 				{#each tracks as track, i (track.id)}
-					<li>
+					<li class="track-row" class:active={i === activeIndex}>
 						<button
-							class="track-row"
-							class:active={i === activeIndex}
+							class="track-main"
 							onclick={() => seekToMark(track.markSeconds)}
 							aria-label={`Play from ${formatTrackTime(track.markSeconds)}`}
 						>
@@ -244,6 +245,20 @@
 								{#if track.artist}<span class="artist">{track.artist} — </span>{/if}{track.title}
 							</span>
 						</button>
+						{#if track.bandcampUrl}
+							<a
+								class="bc-link"
+								href={track.bandcampUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								title="Listen on Bandcamp"
+								aria-label={`${track.title || 'Track'} on Bandcamp`}
+							>
+								<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+									<path fill="currentColor" d="M0 18.75l7.437-13.5H24l-7.438 13.5H0z" />
+								</svg>
+							</a>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -273,7 +288,7 @@
 
 <style>
 	.card {
-		flex: 1;
+		width: 100%;
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
@@ -476,10 +491,22 @@
 
 	.track-row {
 		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0 0.1rem;
+	}
+
+	.track-row:hover {
+		background: var(--vr-surface-high);
+	}
+
+	.track-main {
+		display: grid;
 		grid-template-columns: 3.4rem 1fr;
 		gap: 0.6rem;
 		width: 100%;
-		padding: 0.3rem 0.1rem;
+		padding: 0.3rem 0;
 		border: 0;
 		background: none;
 		color: var(--vr-muted);
@@ -490,13 +517,24 @@
 		align-items: baseline;
 	}
 
-	.track-row:hover {
-		background: var(--vr-surface-high);
+	.track-row.active .track-main {
 		color: var(--vr-text);
 	}
 
-	.track-row.active {
+	.bc-link {
+		justify-self: end;
+		display: inline-flex;
+		align-items: center;
+		color: var(--vr-faint);
+		padding: 0 0.2rem;
+	}
+
+	.bc-link:hover {
 		color: var(--vr-text);
+	}
+
+	.track-row.active .bc-link {
+		color: var(--vr-green);
 	}
 
 	.mark {

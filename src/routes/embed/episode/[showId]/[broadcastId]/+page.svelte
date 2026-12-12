@@ -23,11 +23,9 @@
 
 <style>
 	.embed-page {
-		min-height: 100vh;
-		display: flex;
-		align-items: stretch;
-		box-sizing: border-box;
-		padding: 0;
+		/* Content-sized: the iframe reports its own height, so it must be able to
+		   shrink when the tracklist closes (a 100vh min pinned it open). */
+		display: block;
 		background: var(--vr-bg-deep);
 		color: var(--vr-text);
 	}
