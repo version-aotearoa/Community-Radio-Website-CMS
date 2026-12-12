@@ -539,7 +539,7 @@
 	}
 
 	.track-row.active .bc-link {
-		color: var(--vr-green);
+		color: var(--vr-text);
 	}
 
 	.mark {
