@@ -41,8 +41,16 @@
 	let failed = $state(false);
 	let artFailed = $state(false);
 	let tracksOpen = $state(false);
+	/** Local preview while dragging; seeking commits on release (Chrome's thumb
+	 *  otherwise fights `timeupdate` and fires a range-request storm). */
+	let scrub = $state<number | null>(null);
+	/** Automatic error recovery attempts (one per successful start). */
+	let errorRetries = 0;
 
-	const unavailable = $derived(!playable || failed);
+	const noRecording = $derived(!playable);
+	const playbackFailed = $derived(failed);
+	const shown = $derived(scrub ?? current);
+	const pct = $derived(duration > 0 ? Math.min(100, Math.max(0, (shown / duration) * 100)) : 0);
 	const episodeHref = $derived(`/shows/${showId}/${broadcastId}`);
 
 	const dateLabel = $derived(
@@ -67,7 +75,7 @@
 
 	// Listening from an embed counts exactly like listening on the episode page.
 	$effect(() => {
-		if (playing && !unavailable) setPresenceTarget({ kind: 'on_demand', broadcastId });
+		if (playing && playable) setPresenceTarget({ kind: 'on_demand', broadcastId });
 		else setPresenceTarget(null);
 	});
 
@@ -100,7 +108,7 @@
 	});
 
 	async function toggle() {
-		if (!el || unavailable) return;
+		if (!el || noRecording) return;
 		if (el.paused) {
 			loading = true;
 			try {
@@ -123,18 +131,68 @@
 		if (el) current = el.currentTime;
 	}
 
-	function seekTo(event: Event) {
-		if (!el || !duration) return;
-		const value = Number((event.target as HTMLInputElement).value);
-		if (Number.isFinite(value)) el.currentTime = value;
+	/** Drag preview only — touching currentTime here caused the Chrome bug. */
+	function onScrub(event: Event) {
+		scrub = (event.target as HTMLInputElement).valueAsNumber;
+	}
+
+	/** Seek once, on release/click/keyboard commit. */
+	function commitSeek(event: Event) {
+		const value = (event.target as HTMLInputElement).valueAsNumber;
+		scrub = null;
+		if (!el || !Number.isFinite(value)) return;
+		el.currentTime = value;
 		current = value;
 		// Pin the new playhead so the stats server doesn't credit the jump.
 		presenceCheckpoint();
 	}
 
+	/**
+	 * A media error is not "no recording". Clear the spinner, retry once
+	 * automatically at the same playhead, and only then surface a retry state.
+	 */
+	function onError() {
+		loading = false;
+		playing = false;
+		if (!el) {
+			failed = true;
+			return;
+		}
+		if (errorRetries < 1) {
+			errorRetries += 1;
+			const resumeAt = current;
+			el.load();
+			if (resumeAt > 0) el.currentTime = resumeAt;
+			el.play().catch(() => {
+				loading = false;
+			});
+			return;
+		}
+		failed = true;
+	}
+
+	async function retry() {
+		if (!el) return;
+		failed = false;
+		errorRetries = 0;
+		loading = true;
+		const resumeAt = current;
+		el.load();
+		if (resumeAt > 0) el.currentTime = resumeAt;
+		try {
+			await el.play();
+		} catch {
+			loading = false;
+		}
+	}
+
 	/** Jump to a tracklist timestamp and keep playing. */
 	async function seekToMark(seconds: number) {
-		if (!el || unavailable) return;
+		if (!el || noRecording) return;
+		if (failed) {
+			failed = false;
+			errorRetries = 0;
+		}
 		el.currentTime = seconds;
 		current = seconds;
 		presenceCheckpoint();
@@ -148,7 +206,7 @@
 	}
 </script>
 
-<div class="card" class:unavailable bind:this={root}>
+<div class="card" class:unavailable={noRecording} bind:this={root}>
 	<div class="top">
 		<div class="art-wrap">
 			{#if art && !artFailed}
@@ -176,9 +234,9 @@
 				<button
 					class="play"
 					onclick={toggle}
-					disabled={unavailable}
+					disabled={noRecording}
 					aria-label={playing ? 'Pause' : 'Play episode'}
-					title={unavailable ? 'Recording unavailable' : playing ? 'Pause' : 'Play'}
+					title={noRecording ? 'Recording unavailable' : playing ? 'Pause' : 'Play'}
 				>
 					{#if loading}
 						<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true">
@@ -195,8 +253,11 @@
 					{/if}
 				</button>
 
-				{#if unavailable}
+				{#if noRecording}
 					<span class="time mono">Recording unavailable</span>
+				{:else if playbackFailed}
+					<button class="retry mono" onclick={retry}>Retry</button>
+					<span class="time mono">Playback failed</span>
 				{:else}
 					<input
 						class="seek"
@@ -204,13 +265,14 @@
 						min="0"
 						max={duration || 0}
 						step="1"
-						value={current}
-						style:--p={`${duration > 0 ? (current / duration) * 100 : 0}%`}
-						oninput={seekTo}
+						value={shown}
+						style:--p={`${pct}%`}
+						oninput={onScrub}
+						onchange={commitSeek}
 						aria-label="Seek"
 					/>
 					<span class="time mono">
-						{formatTrackTime(current)}{#if duration > 0} / {formatTrackTime(duration)}{/if}
+						{formatTrackTime(shown)}{#if duration > 0} / {formatTrackTime(duration)}{/if}
 					</span>
 				{/if}
 			</div>
@@ -221,7 +283,7 @@
 		</a>
 	</div>
 
-	{#if tracks.length > 0 && !unavailable}
+	{#if tracks.length > 0 && playable}
 		<button
 			class="toggle mono"
 			aria-expanded={tracksOpen}
@@ -266,7 +328,7 @@
 		{/if}
 	{/if}
 
-	{#if audio && !unavailable}
+	{#if audio && playable}
 		<!-- Range-capable; same-origin so seeking works without CORS -->
 		<audio
 			bind:this={el}
@@ -276,13 +338,13 @@
 			onpause={() => (playing = false)}
 			onended={() => (playing = false)}
 			onwaiting={() => (loading = true)}
-			onplaying={() => (loading = false)}
+			onplaying={() => {
+				loading = false;
+				errorRetries = 0;
+			}}
 			onloadedmetadata={onLoaded}
 			ontimeupdate={onTime}
-			onerror={() => {
-				failed = true;
-				playing = false;
-			}}
+			onerror={onError}
 		></audio>
 	{/if}
 </div>
@@ -385,6 +447,23 @@
 		gap: 0.6rem;
 		margin-top: 0.35rem;
 		min-width: 0;
+	}
+
+	.retry {
+		flex: 0 0 auto;
+		border: 1px solid var(--vr-text);
+		background: transparent;
+		color: var(--vr-text);
+		font-size: 0.65rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		padding: 0.25rem 0.6rem;
+		cursor: pointer;
+	}
+
+	.retry:hover {
+		background: var(--vr-text);
+		color: var(--vr-black);
 	}
 
 	.play {
