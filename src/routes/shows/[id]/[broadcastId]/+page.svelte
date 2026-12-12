@@ -45,8 +45,20 @@
 	let embedOpen = $state(false);
 	let embedCopied = $state(false);
 	const embedSrc = $derived(`${page.url.origin}/embed/episode/${show.id}/${broadcast.id}`);
+	const embedId = $derived(`vr-embed-${broadcast.id}`);
 	const embedSnippet = $derived(
-		`<iframe src="${embedSrc}" width="100%" height="140" style="border:0;max-width:520px" title="${`${show.title} — ${fmtDate(broadcast.date)}`.replace(/"/g, '&quot;')}" loading="lazy"></iframe>`
+		`<iframe id="${embedId}" src="${embedSrc}" width="100%" height="170" style="border:0;width:100%;display:block" title="${`${show.title} — ${fmtDate(broadcast.date)}`.replace(/"/g, '&quot;')}" loading="lazy"><\/iframe>
+<script>
+(() => {
+  const f = document.getElementById('${embedId}');
+  if (!f) return;
+  addEventListener('message', (e) => {
+    if (e.source === f.contentWindow && e.data && e.data.vrHeight) {
+      f.style.height = Math.min(e.data.vrHeight, 620) + 'px';
+    }
+  });
+})();
+<\/script>`
 	);
 
 	async function copyEmbed() {
@@ -1152,10 +1164,10 @@
 		>
 			<h2 id="embed-title" class="h-sm">Embed this episode</h2>
 			<p class="embed-lead">
-				Paste this into your site or blog. The player streams the recording and links back
-				to this page.
+				Paste this into your site or blog. The player streams the recording, can show the
+				episode tracklist, and links back to this page.
 			</p>
-			<textarea class="embed-code mono" readonly rows="4">{embedSnippet}</textarea>
+			<textarea class="embed-code mono" readonly rows="8">{embedSnippet}</textarea>
 			<div class="embed-actions">
 				<button class="btn-outline" onclick={copyEmbed}>
 					{embedCopied ? 'Copied' : 'Copy code'}

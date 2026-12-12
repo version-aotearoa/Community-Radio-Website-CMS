@@ -17,6 +17,7 @@
 		art={data.art}
 		audio={data.audio}
 		playable={data.playable}
+		tracks={data.tracks}
 	/>
 </div>
 

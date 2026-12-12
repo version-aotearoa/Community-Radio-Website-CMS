@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { getBroadcast, getShow } from '$lib/server/shows';
+import { getBroadcast, getShow, getTracklist } from '$lib/server/shows';
 import { episodeArtOrDefault, proxiedMediaUrl } from '$lib/azuracast';
 import type { PageServerLoad } from './$types';
 
@@ -29,6 +29,17 @@ export const load: PageServerLoad = async ({ params, platform, setHeaders }) => 
 		'content-security-policy': 'frame-ancestors *'
 	});
 
+	// Only marks are useful in an embed: each one is a seek target.
+	const tracks = (await getTracklist(db, broadcast.id))
+		.filter((track) => track.mark_seconds !== null)
+		.map((track) => ({
+			id: track.id,
+			title: track.title,
+			artist: track.artist,
+			markSeconds: track.mark_seconds as number
+		}))
+		.sort((a, b) => a.markSeconds - b.markSeconds);
+
 	return {
 		embedTitle: `${show.title} — ${broadcast.date}`,
 		show: { id: show.id, title: show.title },
@@ -36,6 +47,7 @@ export const load: PageServerLoad = async ({ params, platform, setHeaders }) => 
 		art: episodeArtOrDefault(broadcast.id, broadcast, show),
 		/** Same-origin, Range-capable playback URL (null when there is no replay). */
 		audio: proxiedMediaUrl(broadcast.replay_url),
-		playable: Boolean(broadcast.replay_url)
+		playable: Boolean(broadcast.replay_url),
+		tracks
 	};
 };

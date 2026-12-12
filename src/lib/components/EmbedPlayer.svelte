@@ -8,6 +8,13 @@
 		setPresenceTarget
 	} from '$lib/listener-presence';
 
+	interface Mark {
+		id: string;
+		title: string;
+		artist: string;
+		markSeconds: number;
+	}
+
 	interface Props {
 		showId: string;
 		showTitle: string;
@@ -17,17 +24,21 @@
 		art: string;
 		audio: string | null;
 		playable: boolean;
+		/** Tracklist rows that carry a timestamp (seek targets). */
+		tracks: Mark[];
 	}
 
-	let { showId, showTitle, broadcastId, date, art, audio, playable }: Props = $props();
+	let { showId, showTitle, broadcastId, date, art, audio, playable, tracks }: Props = $props();
 
 	let el: HTMLAudioElement | undefined = $state();
+	let root: HTMLDivElement | undefined = $state();
 	let playing = $state(false);
 	let loading = $state(false);
 	let current = $state(0);
 	let duration = $state(0);
 	let failed = $state(false);
 	let artFailed = $state(false);
+	let tracksOpen = $state(false);
 
 	const unavailable = $derived(!playable || failed);
 	const episodeHref = $derived(`/shows/${showId}/${broadcastId}`);
@@ -43,6 +54,15 @@
 			.replace(/\s/g, ' ')
 	);
 
+	/** Last mark at or before the playhead — highlights the current track. */
+	const activeIndex = $derived.by(() => {
+		let index = -1;
+		for (let i = 0; i < tracks.length; i++) {
+			if (tracks[i].markSeconds <= current + 1) index = i;
+		}
+		return index;
+	});
+
 	// Listening from an embed counts exactly like listening on the episode page.
 	$effect(() => {
 		if (playing && !unavailable) setPresenceTarget({ kind: 'on_demand', broadcastId });
@@ -56,6 +76,25 @@
 	onDestroy(() => {
 		setPresenceTarget(null);
 		setPresencePositionSource(null);
+	});
+
+	/**
+	 * The hosting page gives the iframe a fixed height. Report the card's real
+	 * height so the snippet's listener can resize it when the tracklist opens.
+	 */
+	$effect(() => {
+		if (!root) return;
+		const report = () => {
+			if (typeof window === 'undefined' || window.parent === window) return;
+			window.parent.postMessage(
+				{ vrHeight: Math.ceil(root!.getBoundingClientRect().height) },
+				'*'
+			);
+		};
+		const observer = new ResizeObserver(report);
+		observer.observe(root);
+		report();
+		return () => observer.disconnect();
 	});
 
 	async function toggle() {
@@ -90,77 +129,126 @@
 		// Pin the new playhead so the stats server doesn't credit the jump.
 		presenceCheckpoint();
 	}
+
+	/** Jump to a tracklist timestamp and keep playing. */
+	async function seekToMark(seconds: number) {
+		if (!el || unavailable) return;
+		el.currentTime = seconds;
+		current = seconds;
+		presenceCheckpoint();
+		if (el.paused) {
+			try {
+				await el.play();
+			} catch {
+				/* autoplay refusal: the play button is still there */
+			}
+		}
+	}
 </script>
 
-<div class="card" class:unavailable>
-	<div class="art-wrap">
-		{#if art && !artFailed}
-			<img class="art" src={art} alt="" loading="lazy" onerror={() => (artFailed = true)} />
-		{:else}
-			<span class="art-fallback" aria-hidden="true">
-				<svg viewBox="0 0 80 70" fill="currentColor" width="32" height="28">
-					<path
-						fill-rule="evenodd"
-						d="M0 0H40V40H50V0H80V45H70V60H55V70H25V60H10V45H0V5ZM10 5H5V40H15V55H30V65H50V55H65V40H75V5H55V45H35V5H15Z"
-					/>
-				</svg>
-			</span>
-		{/if}
-	</div>
-
-	<div class="body">
-		<a class="station mono" href="https://versionradio.live" target="_blank" rel="noopener">
-			Version Radio
-		</a>
-		<a class="title" href={episodeHref} target="_blank" rel="noopener">{showTitle}</a>
-		<span class="date mono">{dateLabel}</span>
-
-		<div class="player">
-			<button
-				class="play"
-				onclick={toggle}
-				disabled={unavailable}
-				aria-label={playing ? 'Pause' : 'Play episode'}
-				title={unavailable ? 'Recording unavailable' : playing ? 'Pause' : 'Play'}
-			>
-				{#if loading}
-					<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true">
-						<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="40 16" />
-					</svg>
-				{:else if playing}
-					<svg viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M7 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0zM15 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0z" fill="currentColor" />
-					</svg>
-				{:else}
-					<svg viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" />
-					</svg>
-				{/if}
-			</button>
-
-			{#if unavailable}
-				<span class="time mono">Recording unavailable</span>
+<div class="card" class:unavailable bind:this={root}>
+	<div class="top">
+		<div class="art-wrap">
+			{#if art && !artFailed}
+				<img class="art" src={art} alt="" loading="lazy" onerror={() => (artFailed = true)} />
 			{:else}
-				<input
-					class="seek"
-					type="range"
-					min="0"
-					max={duration || 0}
-					step="1"
-					value={current}
-					oninput={seekTo}
-					aria-label="Seek"
-				/>
-				<span class="time mono">
-					{formatTrackTime(current)}{#if duration > 0} / {formatTrackTime(duration)}{/if}
+				<span class="art-fallback" aria-hidden="true">
+					<svg viewBox="0 0 80 70" fill="currentColor" width="32" height="28">
+						<path
+							fill-rule="evenodd"
+							d="M0 0H40V40H50V0H80V45H70V60H55V70H25V60H10V45H0V5ZM10 5H5V40H15V55H30V65H50V55H65V40H75V5H55V45H35V5H15Z"
+						/>
+					</svg>
 				</span>
 			{/if}
 		</div>
+
+		<div class="body">
+			<a class="station mono" href="https://versionradio.live" target="_blank" rel="noopener">
+				Version Radio
+			</a>
+			<a class="title" href={episodeHref} target="_blank" rel="noopener">{showTitle}</a>
+			<span class="date mono">{dateLabel}</span>
+
+			<div class="player">
+				<button
+					class="play"
+					onclick={toggle}
+					disabled={unavailable}
+					aria-label={playing ? 'Pause' : 'Play episode'}
+					title={unavailable ? 'Recording unavailable' : playing ? 'Pause' : 'Play'}
+				>
+					{#if loading}
+						<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true">
+							<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="40 16" />
+						</svg>
+					{:else if playing}
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M7 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0zM15 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0z" fill="currentColor" />
+						</svg>
+					{:else}
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" />
+						</svg>
+					{/if}
+				</button>
+
+				{#if unavailable}
+					<span class="time mono">Recording unavailable</span>
+				{:else}
+					<input
+						class="seek"
+						type="range"
+						min="0"
+						max={duration || 0}
+						step="1"
+						value={current}
+						oninput={seekTo}
+						aria-label="Seek"
+					/>
+					<span class="time mono">
+						{formatTrackTime(current)}{#if duration > 0} / {formatTrackTime(duration)}{/if}
+					</span>
+				{/if}
+			</div>
+		</div>
+
+		<a class="open" href={episodeHref} target="_blank" rel="noopener" title="Open on Version Radio">
+			<ArrowChip dir="up-right" />
+		</a>
 	</div>
 
-	<a class="open" href={episodeHref} target="_blank" rel="noopener" title="Open on Version Radio">
-		<ArrowChip dir="up-right" />
-	</a>
+	{#if tracks.length > 0 && !unavailable}
+		<button
+			class="toggle mono"
+			aria-expanded={tracksOpen}
+			aria-controls="embed-tracklist"
+			onclick={() => (tracksOpen = !tracksOpen)}
+		>
+			{tracksOpen ? 'Hide tracklist' : `Tracklist (${tracks.length})`}
+			<span class="chev" class:open={tracksOpen} aria-hidden="true">▾</span>
+		</button>
+
+		{#if tracksOpen}
+			<ul id="embed-tracklist" class="tracks">
+				{#each tracks as track, i (track.id)}
+					<li>
+						<button
+							class="track-row"
+							class:active={i === activeIndex}
+							onclick={() => seekToMark(track.markSeconds)}
+							aria-label={`Play from ${formatTrackTime(track.markSeconds)}`}
+						>
+							<span class="mark mono">{formatTrackTime(track.markSeconds)}</span>
+							<span class="label">
+								{#if track.artist}<span class="artist">{track.artist} — </span>{/if}{track.title}
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{/if}
 
 	{#if audio && !unavailable}
 		<!-- Range-capable; same-origin so seeking works without CORS -->
@@ -187,8 +275,8 @@
 	.card {
 		flex: 1;
 		display: flex;
-		align-items: center;
-		gap: 0.9rem;
+		flex-direction: column;
+		gap: 0.4rem;
 		min-width: 0;
 		padding: 0.75rem;
 		background: var(--vr-surface);
@@ -200,6 +288,13 @@
 
 	.card.unavailable {
 		opacity: 0.7;
+	}
+
+	.top {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		min-width: 0;
 	}
 
 	.art-wrap {
@@ -332,6 +427,96 @@
 
 	.open:hover {
 		color: var(--vr-text);
+	}
+
+	.toggle {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		width: 100%;
+		margin-top: 0.15rem;
+		padding: 0.35rem 0.1rem 0;
+		border: 0;
+		border-top: 1px solid var(--vr-line-muted);
+		background: none;
+		color: var(--vr-muted);
+		font-size: 0.65rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		cursor: pointer;
+		text-align: left;
+	}
+
+	.toggle:hover {
+		color: var(--vr-text);
+	}
+
+	.chev {
+		display: inline-block;
+		transition: transform 0.15s ease;
+	}
+
+	.chev.open {
+		transform: rotate(180deg);
+	}
+
+	.tracks {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		max-height: 240px;
+		overflow: auto;
+		border-top: 1px solid var(--vr-surface-high);
+	}
+
+	.tracks li {
+		margin: 0;
+	}
+
+	.track-row {
+		display: grid;
+		grid-template-columns: 3.4rem 1fr;
+		gap: 0.6rem;
+		width: 100%;
+		padding: 0.3rem 0.1rem;
+		border: 0;
+		background: none;
+		color: var(--vr-muted);
+		font: inherit;
+		font-size: 0.74rem;
+		text-align: left;
+		cursor: pointer;
+		align-items: baseline;
+	}
+
+	.track-row:hover {
+		background: var(--vr-surface-high);
+		color: var(--vr-text);
+	}
+
+	.track-row.active {
+		color: var(--vr-text);
+	}
+
+	.mark {
+		color: var(--vr-faint);
+		font-size: 0.66rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.track-row.active .mark {
+		color: var(--vr-green);
+	}
+
+	.label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.artist {
+		color: var(--vr-faint);
 	}
 
 	@media (max-width: 430px) {
