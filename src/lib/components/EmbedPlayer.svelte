@@ -307,15 +307,20 @@
 
 	.top {
 		display: flex;
-		align-items: center;
+		align-items: stretch;
 		gap: 0.9rem;
 		min-width: 0;
 	}
 
 	.art-wrap {
+		align-self: stretch;
 		flex: 0 0 auto;
-		width: 92px;
-		height: 92px;
+		/* Square, sized from the row height so it fills the column without
+		   cropping the artwork. min-width is the old fixed size (fallback). */
+		width: auto;
+		aspect-ratio: 1;
+		min-width: 92px;
+		max-width: 132px;
 		background: var(--vr-surface-high);
 		display: flex;
 		align-items: center;
@@ -559,8 +564,8 @@
 
 	@media (max-width: 430px) {
 		.art-wrap {
-			width: 68px;
-			height: 68px;
+			min-width: 68px;
+			max-width: 88px;
 		}
 
 		.time {
