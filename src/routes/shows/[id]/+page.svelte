@@ -379,10 +379,17 @@
 						</a>
 						<div class="past-body">
 							<header>
+								<span class="mono">{fmtCardDate(b.date)}</span>
+								{#if b.replay_url}
+									<span class="replay-length mono"
+										>{fmtDuration(
+											replayMinutes(b.replay_url, replayLengths, b.duration_minutes)
+										)}</span
+									>
+								{/if}
 								{#if b.cancelled}
 									<span class="tag-cancelled mono">Cancelled</span>
 								{/if}
-								<span class="mono">{fmtCardDate(b.date)}</span>
 							</header>
 							<div class="replay">
 								{#if b.replay_url && $unavailableReplays.has(b.replay_url)}
@@ -401,13 +408,6 @@
 											Replay
 										{/if}
 									</button>
-								{/if}
-								{#if b.replay_url}
-									<span class="replay-length mono"
-										>{fmtDuration(
-											replayMinutes(b.replay_url, replayLengths, b.duration_minutes)
-										)}</span
-									>
 								{/if}
 								<a class="view-show mono" href={`/shows/${show.id}/${b.id}`}>View <ArrowChip dir="right" /></a>
 							</div>
@@ -698,6 +698,29 @@
 		border-top: 1px solid var(--vr-line-muted);
 	}
 
+	/* Past cards: date top-left, duration top-right, at every width. The
+	   generic right-push above is for titled upcoming cards, so undo it here. */
+	.broadcast.past header {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: baseline;
+		column-gap: 0.75rem;
+		row-gap: 0.15rem;
+	}
+
+	.broadcast.past header > span:not(.tag-cancelled) {
+		margin-left: 0;
+		text-align: left;
+	}
+
+	.broadcast.past header .replay-length {
+		justify-self: end;
+	}
+
+	.broadcast.past header .tag-cancelled {
+		grid-column: 1 / -1;
+	}
+
 	.replay-length {
 		color: var(--vr-muted);
 		font-size: 0.72rem;
@@ -712,14 +735,14 @@
 		overflow: hidden;
 	}
 
-	/* Fixed square art. Sizing it from the body height created a feedback loop
-	   (art wider → body narrower → text taller → art taller), which could grow
-	   the image until it swallowed the card when the window was resized. */
+	/* Full-height art with a fixed width. Width is pinned because deriving it
+	   from the body height created a feedback loop (art wider → body narrower →
+	   text taller → art taller) that could swallow the card on resize. */
 	.broadcast.past .past-art {
 		flex: 0 0 auto;
 		width: 8rem;
-		height: 8rem;
-		align-self: center;
+		height: auto;
+		align-self: stretch;
 		display: block;
 		background: var(--vr-surface-highest);
 	}
@@ -750,9 +773,8 @@
 	}
 
 	@media (max-width: 640px) {
-		/* Equal card heights on phones: the square art is sized from the body,
-		   so a shared min-height keeps every thumbnail the same size whether or
-		   not the episode has a title. */
+		/* Shared minimum keeps replay-less cards from collapsing; the art
+		   stretches to whatever height the body needs. */
 		.broadcast.past {
 			min-height: 8.125rem;
 			gap: 0.75rem;
@@ -765,10 +787,6 @@
 			flex-direction: column;
 			align-items: flex-start;
 			gap: 0.15rem;
-		}
-
-		.broadcast.past header > span:not(.tag-cancelled) {
-			order: -1;
 		}
 
 		/* Stacked cards are left-aligned, including the upcoming card's time. */
