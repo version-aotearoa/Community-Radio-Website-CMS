@@ -205,6 +205,7 @@
 						max={duration || 0}
 						step="1"
 						value={current}
+						style:--p={`${duration > 0 ? (current / duration) * 100 : 0}%`}
 						oninput={seekTo}
 						aria-label="Seek"
 					/>
@@ -422,11 +423,62 @@
 	}
 
 	.seek {
+		-webkit-appearance: none;
+		appearance: none;
 		flex: 1;
 		min-width: 0;
-		accent-color: var(--vr-green);
-		height: 4px;
+		height: 16px;
+		margin: 0;
+		background: transparent;
 		cursor: pointer;
+	}
+
+	/* Track + progress fill (WebKit — Chrome/Safari) */
+	.seek::-webkit-slider-runnable-track {
+		height: 4px;
+		border: 1px solid var(--vr-line-muted);
+		background: linear-gradient(
+			to right,
+			var(--vr-text) 0,
+			var(--vr-text) var(--p),
+			transparent var(--p),
+			transparent 100%
+		);
+	}
+
+	.seek::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		appearance: none;
+		width: 10px;
+		height: 10px;
+		margin-top: -4px;
+		background: var(--vr-text);
+		border: 1px solid var(--vr-text);
+	}
+
+	/* Track + progress fill (Firefox) */
+	.seek::-moz-range-track {
+		height: 4px;
+		border: 1px solid var(--vr-line-muted);
+		background: transparent;
+	}
+
+	.seek::-moz-range-progress {
+		height: 4px;
+		background: var(--vr-text);
+	}
+
+	.seek::-moz-range-thumb {
+		width: 10px;
+		height: 10px;
+		background: var(--vr-text);
+		border: 1px solid var(--vr-text);
+		border-radius: 0;
+	}
+
+	.seek:focus-visible {
+		outline: 1px solid var(--vr-text);
+		outline-offset: 2px;
 	}
 
 	.time {
