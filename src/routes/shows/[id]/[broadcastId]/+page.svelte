@@ -1030,8 +1030,17 @@
 						{#if trackError[t.id]}
 							<span class="track-err" title={trackError[t.id]}>{trackError[t.id]}</span>
 						{/if}
-						<a class="url-fallback" href={t.url} target="_blank" rel="noopener noreferrer">
-							Bandcamp <ArrowChip dir="up-right" />
+						<a
+							class="bc-link"
+							href={t.url}
+							target="_blank"
+							rel="noopener noreferrer"
+							title={`${trackMeta[t.id]?.title || t.title || 'Track'} on Bandcamp`}
+							aria-label={`${trackMeta[t.id]?.title || t.title || 'Track'} on Bandcamp`}
+						>
+							<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+								<path fill="currentColor" d="M0 18.75l7.437-13.5H24l-7.438 13.5H0z" />
+							</svg>
 						</a>
 					</li>
 				{:else}
@@ -1453,6 +1462,24 @@
 		text-decoration: underline;
 		font-size: 0.9rem;
 		margin-left: 0.5rem;
+	}
+
+	/* Bandcamp mark, inline after the track text. */
+	.bc-link {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		margin-left: 0.35rem;
+		color: var(--vr-muted);
+		text-decoration: none;
+	}
+
+	.bc-link:hover {
+		color: var(--vr-text);
+	}
+
+	.tracklist li.active .bc-link {
+		color: var(--vr-black);
 	}
 
 	.tracklist li.track-row {
