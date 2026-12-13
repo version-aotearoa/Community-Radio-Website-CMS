@@ -8,6 +8,7 @@
 		playback,
 		advancePlayQueue,
 		playbackBlocked,
+		playMedia,
 		playQueue,
 		playerCollapse,
 		playerPosition,
@@ -128,6 +129,58 @@
 		const onDemand = mediaMode;
 		setPresencePositionSource(onDemand ? () => currentTime : null);
 	});
+
+	// ---- Next episode (auto-advance) ----
+	interface EpisodeChoice {
+		id: string;
+		date: string;
+		title: string;
+		replayUrl: string;
+		art: string | null;
+	}
+
+	let showEpisodes = $state<EpisodeChoice[]>([]);
+	let episodesFor = $state<string | null>(null);
+
+	$effect(() => {
+		const showId = media?.show?.id ?? null;
+		if (!showId || episodesFor === showId) return;
+		episodesFor = showId;
+		showEpisodes = [];
+		void fetch(`/api/shows/${encodeURIComponent(showId)}/episodes`)
+			.then((res) => (res.ok ? res.json() : null))
+			.then((body: unknown) => {
+				const episodes = (body as { episodes?: EpisodeChoice[] } | null)?.episodes ?? [];
+				if (episodesFor === showId) showEpisodes = episodes;
+			})
+			.catch(() => {
+				if (episodesFor === showId) showEpisodes = [];
+			});
+	});
+
+	/**
+	 * When an archive episode finishes, continue with the next episode of the
+	 * same show — oldest first, wrapping back to the first after the last.
+	 * There is deliberately no skip control in the player.
+	 */
+	function playNextEpisode() {
+		const show = media?.show ?? null;
+		if (!show || showEpisodes.length === 0) return;
+		const currentId = media?.broadcastId ?? null;
+		const index = currentId ? showEpisodes.findIndex((ep) => ep.id === currentId) : -1;
+		const next = showEpisodes[(index + 1) % showEpisodes.length];
+		if (!next) return;
+		playMedia({
+			url: next.replayUrl,
+			title: next.title,
+			artist: null,
+			art: next.art,
+			show,
+			href: `/shows/${show.id}/${next.id}`,
+			broadcastId: next.id,
+			date: next.date
+		});
+	}
 
 	// Live shows prefer our own artwork (curated show image, then DJ avatar) over
 	// the encoder's now-playing art, which goes stale while a DJ is connected.
@@ -746,8 +799,13 @@
 				setLoading(false, 'event:ended');
 				clearStallWatchdog();
 				if (audioEl) audioEl.currentTime = 0;
-				// Auto-advance the tracklist queue (no-op for live/replays).
-				void advancePlayQueue(media?.trackId ?? null);
+				// Bandcamp tracklists continue through their queue; an archive
+				// episode continues with the next episode of its show (wrapping).
+				if (media?.trackId && $playQueue.length > 0) {
+					void advancePlayQueue(media.trackId);
+					return;
+				}
+				if (mediaMode) playNextEpisode();
 			});
 			// A seek must tell the stats server before the next beat: the jump is
 			// not listening time, and only an immediate beat pins the new playhead.

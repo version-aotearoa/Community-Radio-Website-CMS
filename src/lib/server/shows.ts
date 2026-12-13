@@ -1142,6 +1142,42 @@ export async function getTracklist(db: D1Database, broadcastId: string): Promise
 	return results as unknown as TrackRow[];
 }
 
+export interface PlayableEpisodeRow {
+	id: string;
+	date: string;
+	/** Episode title when set, else the show title. */
+	title: string;
+	replay_url: string;
+	art: string | null;
+	show_image: string | null;
+	dj_image: string | null;
+}
+
+/**
+ * Episodes of a show that can actually be played, oldest first. The player uses
+ * it to continue into the next episode when one finishes (wrapping at the end).
+ */
+export async function getPlayableEpisodes(
+	db: D1Database,
+	showId: string
+): Promise<PlayableEpisodeRow[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT b.id, b.date,
+			        COALESCE(NULLIF(b.title, ''), s.title) AS title,
+			        b.replay_url, b.art,
+			        s.image AS show_image, u.image AS dj_image
+			 FROM broadcast b
+			 JOIN show s ON s.id = b.show_id
+			 LEFT JOIN user u ON u.id = s.dj_id
+			 WHERE b.show_id = ? AND b.cancelled = 0 AND b.replay_url IS NOT NULL
+			 ORDER BY b.date ASC`
+		)
+		.bind(showId)
+		.all<PlayableEpisodeRow>();
+	return results ?? [];
+}
+
 /** Tracklists for many broadcasts at once: { [broadcastId]: TrackRow[] }. */
 export async function getBroadcastTracksMap(
 	db: D1Database,
