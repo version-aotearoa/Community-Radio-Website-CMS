@@ -38,6 +38,7 @@ export const PUT: RequestHandler = async ({ request, params, locals, platform })
 			album?: string;
 			url?: string;
 			markSeconds?: unknown;
+			localProducer?: unknown;
 		}>;
 	};
 	if (!Array.isArray(body.tracks)) {
@@ -59,7 +60,8 @@ export const PUT: RequestHandler = async ({ request, params, locals, platform })
 			artist: String(t.artist ?? ''),
 			album: String(t.album ?? ''),
 			url: String(t.url ?? '').trim() || null,
-			markSeconds: isValidMark(t.markSeconds) ? t.markSeconds : null
+			markSeconds: isValidMark(t.markSeconds) ? t.markSeconds : null,
+			localProducer: t.localProducer === true || t.localProducer === 1
 		}))
 		.filter((t) => t.title.trim() !== '' || t.url !== null || t.markSeconds !== null);
 

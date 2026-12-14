@@ -287,8 +287,10 @@
 						{#each replays as row}
 							<tr>
 								<td>
-									<a href={`/shows/${row.showId}/${row.broadcastId}`}>{row.title}</a>
-									<span class="ls-sub mono">{row.date}</span>
+									<a href={`/shows/${row.showId}/${row.broadcastId}`}>{row.showTitle}</a>
+									<span class="ls-sub mono"
+										>{#if row.title !== row.showTitle}{row.title} · {/if}{row.date}</span
+									>
 								</td>
 								<td class="mono">{row.plays}</td>
 								<td class="mono">

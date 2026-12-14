@@ -30,6 +30,8 @@ export interface MediaSource {
 	url: string;
 	title: string;
 	artist: string | null;
+	/** Optional episode subtitle — shown in addition to the show title, never instead of it. */
+	subtitle?: string | null;
 	art: string | null;
 	/** Originating show, when playing an archive episode (used for player links). */
 	show?: { id: string; title: string } | null;

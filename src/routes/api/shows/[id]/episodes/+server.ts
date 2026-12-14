@@ -16,7 +16,8 @@ export const GET: RequestHandler = async ({ params, platform }) => {
 	const episodes = rows.map((row) => ({
 		id: row.id,
 		date: row.date,
-		title: row.title,
+		title: row.show_title,
+		subtitle: row.subtitle,
 		replayUrl: row.replay_url,
 		art: episodeArtOrDefault(
 			row.id,

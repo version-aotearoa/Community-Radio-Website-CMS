@@ -15,6 +15,8 @@
 		markSeconds: number;
 		/** Bandcamp page for this track, when it has one. */
 		bandcampUrl: string | null;
+		/** Local (Aotearoa/NZ) producer marker. */
+		local: boolean;
 	}
 
 	interface Props {
@@ -307,6 +309,9 @@
 							<span class="label">
 								{#if track.artist}<span class="artist">{track.artist} — </span>{/if}{track.title}
 							</span>
+							{#if track.local}
+								<span class="tag-local mono">Local</span>
+							{/if}
 						</button>
 						{#if track.bandcampUrl}
 							<a
@@ -639,7 +644,7 @@
 
 	.track-main {
 		display: grid;
-		grid-template-columns: 3.4rem 1fr;
+		grid-template-columns: 3.4rem 1fr auto;
 		gap: 0.6rem;
 		width: 100%;
 		padding: 0.3rem 0;
@@ -671,6 +676,21 @@
 
 	.track-row.active .bc-link {
 		color: var(--vr-text);
+	}
+
+	.tag-local {
+		flex-shrink: 0;
+		padding: 0 0.3rem;
+		border: 1px solid var(--vr-green);
+		color: var(--vr-green);
+		font-size: 0.55rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+
+	.track-row.active .tag-local {
+		color: var(--vr-green);
 	}
 
 	.mark {

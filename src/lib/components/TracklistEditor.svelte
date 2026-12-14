@@ -215,6 +215,7 @@
 			title: t.title,
 			artist: t.artist,
 			album: t.album,
+			local: t.local_producer ? '1' : '0',
 			url: t.url ?? ''
 		}))
 	);
@@ -247,6 +248,7 @@
 				title: String(r.title ?? ''),
 				artist: String(r.artist ?? ''),
 				album: String(r.album ?? ''),
+				local_producer: String(r.local ?? '0') === '1' ? 1 : 0,
 				url: String(r.url ?? '')
 			};
 		});
@@ -263,6 +265,7 @@
 				saved.title !== current.title ||
 				saved.artist !== current.artist ||
 				saved.album !== current.album ||
+				(saved.local_producer ? 1 : 0) !== (current.local_producer ? 1 : 0) ||
 				(saved.url ?? '') !== (current.url ?? '') ||
 				(saved.mark_seconds ?? null) !== (current.mark_seconds ?? null)
 			) {
@@ -293,6 +296,16 @@
 		{ id: 'title', header: 'Title', width: 260, editor: 'text' },
 		{ id: 'artist', header: 'Artist', width: 220, editor: 'text' },
 		{ id: 'album', header: 'Album/Label', width: 220, editor: 'text' },
+		{
+			id: 'local',
+			header: 'Local',
+			width: 96,
+			editor: 'richselect',
+			options: [
+				{ id: '0', label: '—' },
+				{ id: '1', label: 'Local' }
+			]
+		},
 		{ id: 'url', header: 'Link', width: 240, editor: 'text' }
 	];
 
@@ -352,6 +365,7 @@
 				title: '',
 				artist: '',
 				album: '',
+				local: '0',
 				url: ''
 			},
 			after: anchorId,
@@ -435,6 +449,7 @@
 					title: row.title,
 					artist: row.artist,
 					album: '',
+					local: '0',
 					url: row.url ?? ''
 				},
 				after: null
@@ -644,6 +659,7 @@
 						title: t.title,
 						artist: t.artist,
 						album: t.album,
+						local: t.local ? '1' : '0',
 						url: t.url ?? ''
 					},
 					after: null
@@ -688,6 +704,7 @@
 				title: t.title,
 				artist: t.artist,
 				album: t.album,
+				local: t.local_producer === 1,
 				url: t.url
 			}));
 		if (rows.length === 0) {
@@ -794,7 +811,7 @@
 			return;
 		}
 		await invalidateAll();
-		titleNotice = titleInput.trim() ? 'Episode title saved.' : 'Episode title cleared.';
+		titleNotice = titleInput.trim() ? 'Episode subtitle saved.' : 'Episode subtitle cleared.';
 	}
 
 	async function clearTitle() {
@@ -811,7 +828,7 @@
 		}
 		titleInput = '';
 		await invalidateAll();
-		titleNotice = 'Episode title cleared.';
+		titleNotice = 'Episode subtitle cleared.';
 	}
 
 	async function saveSlug() {
@@ -893,7 +910,8 @@
 				artist: t.artist,
 				album: t.album,
 				url: t.url ?? '',
-				markSeconds: t.mark_seconds
+				markSeconds: t.mark_seconds,
+				localProducer: t.local_producer === 1
 			}))
 			// Keep time-only rows: a cue can be placed before the title is filled in.
 			.filter((t) => t.title.trim() !== '' || t.url.trim() !== '' || t.markSeconds !== null);
@@ -1074,12 +1092,12 @@
 
 {#if activeTab === 'episode'}
 	<div class="desc-row">
-		<label for="episode-title">Episode title (optional)</label>
+		<label for="episode-subtitle">Episode subtitle (optional)</label>
 		<input
-			id="episode-title"
+			id="episode-subtitle"
 			type="text"
 			maxlength="120"
-			placeholder={show.title}
+			placeholder="e.g. ft. local → Faulsk"
 			bind:value={titleInput}
 			onkeydown={(e) => e.key === 'Enter' && saveTitle()}
 		/>
@@ -1089,8 +1107,7 @@
 			</Button>
 			<Button css="vr-cta ghost" disabled={titleSaving} onclick={clearTitle}>Clear</Button>
 		</div>
-		<p class="hint">Shown on the show page and this episode's page. Leave blank to use the
-			show title.</p>
+		<p class="hint">Shown under the show title on this episode's page.</p>
 		{#if titleError}
 			<p class="replay-msg bad">{titleError}</p>
 		{/if}

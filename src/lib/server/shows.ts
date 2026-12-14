@@ -96,6 +96,8 @@ export interface TrackRow {
 	duration_seconds: number | null;
 	/** Cue marker: seconds from the start of this broadcast's recording. */
 	mark_seconds: number | null;
+	/** 1 when the track is by a local (Aotearoa/NZ) producer (migrations/0039). */
+	local_producer: number;
 	/** Bandcamp numeric ids (cached from the search API) so re-resolve skips search. */
 	bandcamp_band_id: number | null;
 	bandcamp_tralbum_id: number | null;
@@ -114,6 +116,8 @@ export interface TrackInput {
 	albumId?: string | null;
 	/** Cue marker: seconds from the start of the broadcast's recording. */
 	markSeconds?: number | null;
+	/** Local (Aotearoa/NZ) producer flag. */
+	localProducer?: boolean | null;
 }
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -641,9 +645,11 @@ export interface EpisodeMatchSummary {
 /** Track matches for the episode archive, keyed by broadcast id (public only). */
 export async function getEpisodeTrackMatches(
 	db: D1Database,
-	query: string
+	query: string,
+	{ localOnly = false }: { localOnly?: boolean } = {}
 ): Promise<Record<string, EpisodeMatchSummary>> {
 	const like = `%${query}%`;
+	const hasQuery = query.trim().length > 0;
 	const { results } = await db
 		.prepare(
 			`SELECT t.broadcast_id, t.title, t.artist
@@ -651,10 +657,11 @@ export async function getEpisodeTrackMatches(
 			 JOIN broadcast b ON b.id = t.broadcast_id
 			 JOIN show s ON s.id = b.show_id
 			 WHERE s.active = 1 AND b.cancelled = 0 AND b.date <= ?
-			   AND (t.title LIKE ? OR t.artist LIKE ?)
+			   ${hasQuery ? 'AND (t.title LIKE ? OR t.artist LIKE ?)' : ''}
+			   ${localOnly ? 'AND t.local_producer = 1' : ''}
 			 ORDER BY b.date DESC, t.position`
 		)
-		.bind(todayStr(), like, like)
+		.bind(...(hasQuery ? [todayStr(), like, like] : [todayStr()]))
 		.all();
 
 	const matches: Record<string, EpisodeMatchSummary> = {};
@@ -680,9 +687,11 @@ export interface TrackSearchSuggestions {
 
 export async function getTrackSearchSuggestions(
 	db: D1Database,
-	query: string
+	query: string,
+	{ localOnly = false }: { localOnly?: boolean } = {}
 ): Promise<TrackSearchSuggestions> {
 	const like = `%${query}%`;
+	const local = localOnly ? 'AND t.local_producer = 1' : '';
 	const [artists, tracks] = await Promise.all([
 		db
 			.prepare(
@@ -691,7 +700,7 @@ export async function getTrackSearchSuggestions(
 				 JOIN broadcast b ON b.id = t.broadcast_id
 				 JOIN show s ON s.id = b.show_id
 				 WHERE s.active = 1 AND b.cancelled = 0 AND b.date <= ?
-				   AND t.artist <> '' AND t.artist LIKE ?
+				   AND t.artist <> '' AND t.artist LIKE ? ${local}
 				 GROUP BY lower(t.artist)
 				 ORDER BY count DESC, name ASC
 				 LIMIT 6`
@@ -705,7 +714,7 @@ export async function getTrackSearchSuggestions(
 				 JOIN broadcast b ON b.id = t.broadcast_id
 				 JOIN show s ON s.id = b.show_id
 				 WHERE s.active = 1 AND b.cancelled = 0 AND b.date <= ?
-				   AND (t.title LIKE ? OR t.artist LIKE ?)
+				   AND (t.title LIKE ? OR t.artist LIKE ?) ${local}
 				 ORDER BY b.date DESC, t.position
 				 LIMIT 8`
 			)
@@ -1145,8 +1154,10 @@ export async function getTracklist(db: D1Database, broadcastId: string): Promise
 export interface PlayableEpisodeRow {
 	id: string;
 	date: string;
-	/** Episode title when set, else the show title. */
-	title: string;
+	/** The show's title — the title is always the show's, never the subtitle. */
+	show_title: string;
+	/** Optional episode subtitle (migrations/0034), shown in addition to the title. */
+	subtitle: string | null;
 	replay_url: string;
 	art: string | null;
 	show_image: string | null;
@@ -1163,8 +1174,7 @@ export async function getPlayableEpisodes(
 ): Promise<PlayableEpisodeRow[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT b.id, b.date,
-			        COALESCE(NULLIF(b.title, ''), s.title) AS title,
+			`SELECT b.id, b.date, s.title AS show_title, NULLIF(b.title, '') AS subtitle,
 			        b.replay_url, b.art,
 			        s.image AS show_image, u.image AS dj_image
 			 FROM broadcast b
@@ -1238,6 +1248,7 @@ export async function replaceTracklist(
 			track.embedId ?? null,
 			track.albumId ?? null,
 			isValidMark(track.markSeconds) ? track.markSeconds : null,
+			track.localProducer ? 1 : 0,
 			t
 		] as const;
 
@@ -1246,7 +1257,7 @@ export async function replaceTracklist(
 				db
 					.prepare(
 						`UPDATE track SET position = ?, title = ?, artist = ?, album = ?, url = ?,
-						   embed_id = ?, album_id = ?, mark_seconds = ?, updated_at = ?
+						   embed_id = ?, album_id = ?, mark_seconds = ?, local_producer = ?, updated_at = ?
 						 WHERE id = ?`
 					)
 					.bind(...values, id)
@@ -1255,8 +1266,8 @@ export async function replaceTracklist(
 			stmts.push(
 				db
 					.prepare(
-						`INSERT INTO track (id, show_id, broadcast_id, position, title, artist, album, url, embed_id, album_id, duration_seconds, mark_seconds, created_at, updated_at)
-						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+						`INSERT INTO track (id, show_id, broadcast_id, position, title, artist, album, url, embed_id, album_id, duration_seconds, mark_seconds, local_producer, created_at, updated_at)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`
 					)
 					.bind(
 						id,
@@ -1271,7 +1282,8 @@ export async function replaceTracklist(
 						values[6],
 						values[7],
 						values[8],
-						values[8]
+						values[9],
+						values[9]
 					)
 			);
 		}

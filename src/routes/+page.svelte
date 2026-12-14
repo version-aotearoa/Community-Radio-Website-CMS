@@ -64,11 +64,12 @@
 			.replace(/\s/g, ' ');
 	}
 
-	function playEpisode(show: { show_id: string; broadcast_id: string; title: string; date: string; replay_url: string | null; art?: string | null; show_image?: string | null; dj_name?: string | null }) {
+	function playEpisode(show: { show_id: string; broadcast_id: string; title: string; subtitle?: string | null; date: string; replay_url: string | null; art?: string | null; show_image?: string | null; dj_name?: string | null }) {
 		if (!show.replay_url || $unavailableReplays.has(show.replay_url)) return;
 		playMedia({
 			url: show.replay_url,
 			title: show.title,
+			subtitle: show.subtitle ?? null,
 			artist: show.dj_name ?? null,
 			art: episodeArtOrDefault(show.broadcast_id, show, { image: show.show_image }),
 			show: { id: show.show_id, title: show.title },

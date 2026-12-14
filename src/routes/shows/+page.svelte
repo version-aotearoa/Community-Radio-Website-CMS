@@ -106,6 +106,7 @@
 	type Suggestion = { kind: 'artist' | 'track'; value: string; sub: string };
 
 	let searchInput = $state('');
+	let localOnly = $state(false);
 	let suggestions = $state<{
 		artists: Array<{ name: string; count: number }>;
 		tracks: Array<{ title: string; artist: string }>;
@@ -132,14 +133,21 @@
 	// Keep the field in step with the URL (back/forward, cleared search).
 	$effect(() => {
 		searchInput = data.q ?? '';
+		localOnly = data.local ?? false;
 	});
 
-	function applySearch(value: string) {
+	function applySearch(value: string, local: boolean = localOnly) {
 		const params = new URLSearchParams();
 		params.set('view', 'episodes');
 		const q = value.trim();
 		if (q) params.set('q', q);
+		if (local) params.set('local', '1');
 		void goto(`/shows?${params}`, { replaceState: true, noScroll: true, keepFocus: true });
+	}
+
+	function onLocalToggle() {
+		applySearch(searchInput);
+		if (searchInput.trim().length >= 2) void loadSuggestions();
 	}
 
 	function onSearchInput() {
@@ -160,9 +168,12 @@
 		suggestController?.abort();
 		suggestController = new AbortController();
 		try {
-			const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`, {
-				signal: suggestController.signal
-			});
+			const res = await fetch(
+				`/api/search/suggest?q=${encodeURIComponent(q)}&local=${localOnly ? '1' : '0'}`,
+				{
+					signal: suggestController.signal
+				}
+			);
 			if (!res.ok) return;
 			suggestions = (await res.json()) as typeof suggestions;
 		} catch {
@@ -380,6 +391,17 @@
 						{/each}
 					</select>
 				</div>
+				<div class="sort-control">
+					<label class="local-toggle mono" for="episode-local">
+						<input
+							id="episode-local"
+							type="checkbox"
+							bind:checked={localOnly}
+							onchange={onLocalToggle}
+						/>
+						Local
+					</label>
+				</div>
 			</div>
 			<span class="empty mono">
 				{#if data.q}
@@ -588,6 +610,25 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
+	}
+
+	.local-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		color: var(--vr-muted);
+		font-size: 0.72rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.local-toggle input {
+		accent-color: var(--vr-green);
+		width: 14px;
+		height: 14px;
+		cursor: pointer;
 	}
 
 	.sort-select {

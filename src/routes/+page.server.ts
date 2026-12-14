@@ -10,6 +10,8 @@ export interface LatestShow {
 	replay_url: string | null;
 	art: string | null;
 	title: string;
+	/** Optional episode subtitle (additional, never a replacement for title). */
+	subtitle: string | null;
 	show_image: string | null;
 	dj_name: string | null;
 	kind: string;
@@ -38,7 +40,7 @@ export const load: PageServerLoad = async ({ platform, locals, cookies }) => {
 	// bound, so a just-finished episode appears once the admin marks it ready.
 	const { results } = await db
 		.prepare(
-			`SELECT b.id AS broadcast_id, b.show_id, b.date, b.start_minutes, b.replay_url, b.art, s.title, s.image AS show_image, s.kind, s.event_type, COALESCE(NULLIF(s.dj_handle, ''), u.name) AS dj_name
+			`SELECT b.id AS broadcast_id, b.show_id, b.date, b.start_minutes, b.replay_url, b.art, s.title, NULLIF(b.title, '') AS subtitle, s.image AS show_image, s.kind, s.event_type, COALESCE(NULLIF(s.dj_handle, ''), u.name) AS dj_name
 			 FROM broadcast b
 			 JOIN show s ON s.id = b.show_id
 			 LEFT JOIN user u ON u.id = s.dj_id
@@ -61,7 +63,7 @@ export const load: PageServerLoad = async ({ platform, locals, cookies }) => {
 	// most recent first. Falls back to the four earliest-dated broadcasts if
 	// nothing is featured.
 	const featuredSelect = (extra: string) => `
-		SELECT b.id AS broadcast_id, b.date, b.show_id, b.replay_url, b.art, s.title, s.image AS show_image, s.kind, s.event_type, COALESCE(NULLIF(s.dj_handle, ''), u.name) AS dj_name
+		SELECT b.id AS broadcast_id, b.date, b.show_id, b.replay_url, b.art, s.title, NULLIF(b.title, '') AS subtitle, s.image AS show_image, s.kind, s.event_type, COALESCE(NULLIF(s.dj_handle, ''), u.name) AS dj_name
 		FROM broadcast b
 		JOIN show s ON s.id = b.show_id
 		LEFT JOIN user u ON u.id = s.dj_id
@@ -74,6 +76,7 @@ export const load: PageServerLoad = async ({ platform, locals, cookies }) => {
 		replay_url: string | null;
 		art: string | null;
 		title: string;
+		subtitle: string | null;
 		show_image: string | null;
 		dj_name: string | null;
 		kind: string;
@@ -100,6 +103,7 @@ export const load: PageServerLoad = async ({ platform, locals, cookies }) => {
 		replay_url: r.replay_url,
 		art: r.art,
 		title: r.title,
+		subtitle: r.subtitle,
 		image: r.show_image,
 		dj_name: r.dj_name,
 		kind: r.kind,
