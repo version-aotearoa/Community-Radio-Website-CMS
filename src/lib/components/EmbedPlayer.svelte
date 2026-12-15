@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import ArrowChip from '$lib/components/ArrowChip.svelte';
 	import { formatTrackTime } from '$lib/trackTime';
+	import { tagLabel } from '$lib/trackTags';
 	import {
 		presenceCheckpoint,
 		setPresencePositionSource,
@@ -15,8 +16,8 @@
 		markSeconds: number;
 		/** Bandcamp page for this track, when it has one. */
 		bandcampUrl: string | null;
-		/** Local (Aotearoa/NZ) producer marker. */
-		local: boolean;
+		/** Tag ids (e.g. ['local']) — rendered as chips. */
+		tags: string[];
 	}
 
 	interface Props {
@@ -309,9 +310,9 @@
 							<span class="label">
 								{#if track.artist}<span class="artist">{track.artist} — </span>{/if}{track.title}
 							</span>
-							{#if track.local}
-								<span class="tag-local mono">Local</span>
-							{/if}
+							{#each track.tags as tag (tag)}
+								<span class="tag-chip mono">{tagLabel(tag)}</span>
+							{/each}
 						</button>
 						{#if track.bandcampUrl}
 							<a
@@ -678,7 +679,7 @@
 		color: var(--vr-text);
 	}
 
-	.tag-local {
+	.tag-chip {
 		flex-shrink: 0;
 		padding: 0 0.3rem;
 		border: 1px solid var(--vr-green);
@@ -687,10 +688,6 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		white-space: nowrap;
-	}
-
-	.track-row.active .tag-local {
-		color: var(--vr-green);
 	}
 
 	.mark {

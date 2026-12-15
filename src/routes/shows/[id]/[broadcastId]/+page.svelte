@@ -16,6 +16,7 @@
 		streamPlaying
 	} from '$lib/stores/player';
 	import { formatTrackTime } from '$lib/trackTime';
+	import { parseTags, tagLabel } from '$lib/trackTags';
 	import PlayFromHere from '$lib/components/PlayFromHere.svelte';
 	import ChatPanel from '$lib/components/ChatPanel.svelte';
 	import EpisodeWaveform from '$lib/components/EpisodeWaveform.svelte';
@@ -1028,9 +1029,9 @@
 						{#if t.album}
 							<span class="album">{t.album}</span>
 						{/if}
-						{#if t.local_producer}
-							<span class="tag-local mono">Local</span>
-						{/if}
+						{#each parseTags(t.tags) as tag (tag)}
+							<span class="tag-chip mono">{tagLabel(tag)}</span>
+						{/each}
 						{#if trackError[t.id]}
 							<span class="track-err" title={trackError[t.id]}>{trackError[t.id]}</span>
 						{/if}
@@ -1066,9 +1067,9 @@
 						{#if t.album}
 							<span class="album">{t.album}</span>
 						{/if}
-						{#if t.local_producer}
-							<span class="tag-local mono">Local</span>
-						{/if}
+						{#each parseTags(t.tags) as tag (tag)}
+							<span class="tag-chip mono">{tagLabel(tag)}</span>
+						{/each}
 						{#if t.url}
 							<a class="url-fallback" href={t.url} target="_blank" rel="noopener noreferrer" title={t.url}>
 								<span class="url-host">{hostOf(t.url)}</span>
@@ -1489,8 +1490,8 @@
 		color: var(--vr-black);
 	}
 
-	/* Local-producer marker on track rows. */
-	.tag-local {
+	/* Track tag chips (Local, …). */
+	.tag-chip {
 		flex-shrink: 0;
 		margin-left: 0.35rem;
 		padding: 0 0.35rem;
@@ -1502,7 +1503,7 @@
 		white-space: nowrap;
 	}
 
-	.tracklist li.active .tag-local {
+	.tracklist li.active .tag-chip {
 		border-color: var(--vr-black);
 		color: var(--vr-black);
 	}
