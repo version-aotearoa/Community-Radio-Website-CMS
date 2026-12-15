@@ -6,19 +6,8 @@ import { broadcastEnded, todayStr, zonedNow } from '$lib/server/shows';
 
 /** Studio-managed, tag-driven playlists (migrations/0042). */
 
-export type PlaylistSort =
-	| 'newest'
-	| 'oldest'
-	| 'aired-newest'
-	| 'aired-oldest'
-	| 'random';
-export const PLAYLIST_SORTS: readonly PlaylistSort[] = [
-	'newest',
-	'oldest',
-	'aired-newest',
-	'aired-oldest',
-	'random'
-];
+export type PlaylistSort = 'newest' | 'oldest' | 'random';
+export const PLAYLIST_SORTS: readonly PlaylistSort[] = ['newest', 'oldest', 'random'];
 
 export function isPlaylistSort(value: unknown): value is PlaylistSort {
 	return typeof value === 'string' && (PLAYLIST_SORTS as readonly string[]).includes(value);
@@ -55,7 +44,6 @@ export interface PlaylistTrack {
 	show_title: string;
 	broadcast_id: string;
 	broadcast_date: string;
-	created_at: number;
 }
 
 export async function getPlaylists(db: D1Database): Promise<PlaylistRow[]> {
@@ -89,9 +77,9 @@ interface TrackJoinRow extends PlaylistTrack {
 /**
  * Tracks of a playlist: matching any of its tags, public episodes only, and
  * only tracks that can actually be played as tracks (Bandcamp page URLs).
- * Order follows `playlist.sort` — newest/oldest by when the track was added
- * to the site (track.created_at); random keeps the newest-first list order
- * (playback shuffles on the page).
+ * Order follows `playlist.sort` — newest/oldest by episode air date
+ * (broadcast.date), tracklist order within an episode; random keeps the
+ * newest-first list order (playback shuffles on the page).
  */
 export async function getPlaylistTracks(
 	db: D1Database,
@@ -103,15 +91,11 @@ export async function getPlaylistTracks(
 	const tagClause = tags.map(() => `(',' || t.tags || ',') LIKE ?`).join(' OR ');
 	const order =
 		playlist.sort === 'oldest'
-			? 't.created_at ASC, b.date ASC, t.position ASC'
-			: playlist.sort === 'aired-newest'
-				? 'b.date DESC, t.created_at DESC, t.position ASC'
-				: playlist.sort === 'aired-oldest'
-					? 'b.date ASC, t.created_at ASC, t.position ASC'
-					: 't.created_at DESC, b.date DESC, t.position ASC';
+			? 'b.date ASC, b.start_minutes ASC, t.position ASC'
+			: 'b.date DESC, b.start_minutes ASC, t.position ASC';
 	const { results } = await db
 		.prepare(
-			`SELECT t.id, t.title, t.artist, t.album, t.url, t.tags, t.mark_seconds, t.created_at,
+			`SELECT t.id, t.title, t.artist, t.album, t.url, t.tags, t.mark_seconds,
 			        t.position,
 			        s.id AS show_id, s.title AS show_title, s.image AS show_image, u.image AS dj_image,
 			        b.id AS broadcast_id, b.date AS broadcast_date, b.start_minutes, b.duration_minutes,
@@ -155,8 +139,7 @@ export async function getPlaylistTracks(
 			show_id: row.show_id,
 			show_title: row.show_title,
 			broadcast_id: row.broadcast_id,
-			broadcast_date: row.broadcast_date,
-			created_at: row.created_at
+			broadcast_date: row.broadcast_date
 		}));
 }
 
