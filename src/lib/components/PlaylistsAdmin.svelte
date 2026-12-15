@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { slugify } from '$lib/slug';
 
 	type PlaylistSort = 'newest' | 'oldest' | 'random';
@@ -71,8 +72,14 @@
 		}
 	}
 
-	onMount(() => {
-		void load();
+	onMount(async () => {
+		await load();
+		const editId = page.url.searchParams.get('edit');
+		if (!editId) return;
+		const target = playlists.find((p) => p.id === editId);
+		if (!target) return;
+		startEdit(target);
+		document.getElementById('pl-form')?.scrollIntoView({ block: 'start' });
 	});
 
 	function resetForm() {
@@ -148,8 +155,28 @@
 		}
 	}
 
-	/** Resize/crop in the browser to the 1200×630 link-preview JPEG. */
-	async function resizeCover(file: File): Promise<Blob> {
+	const MAX_COVER_BYTES = 2 * 1024 * 1024;
+	const MAX_COVER_EDGE = 1200;
+
+	/** Encode a canvas to WebP, falling back to JPEG when WebP isn't available. */
+	async function encodeCover(canvas: HTMLCanvasElement): Promise<Blob> {
+		const webp = await new Promise<Blob | null>((resolve) =>
+			canvas.toBlob(resolve, 'image/webp', 0.9)
+		);
+		if (webp && webp.size <= MAX_COVER_BYTES) return webp;
+		const jpeg = await new Promise<Blob | null>((resolve) =>
+			canvas.toBlob(resolve, 'image/jpeg', 0.8)
+		);
+		if (jpeg && jpeg.size <= MAX_COVER_BYTES) return jpeg;
+		throw new Error('That image is too large — try a smaller image');
+	}
+
+	/**
+	 * Prepare a cover without cropping: keep the full frame and its aspect ratio.
+	 * Small files that already fit are uploaded untouched; anything taller/larger
+	 * than 1200px on its longest edge is downscaled proportionally.
+	 */
+	async function prepareCover(file: File): Promise<{ blob: Blob; type: string }> {
 		const url = URL.createObjectURL(file);
 		try {
 			const img = new Image();
@@ -158,26 +185,25 @@
 				img.onerror = () => reject(new Error('That file is not a readable image'));
 				img.src = url;
 			});
-			const W = 1200;
-			const H = 630;
+			const w = img.naturalWidth;
+			const h = img.naturalHeight;
+			const longest = Math.max(w, h);
+			if (file.size <= MAX_COVER_BYTES && longest <= MAX_COVER_EDGE) {
+				return { blob: file, type: file.type };
+			}
+
+			const scale = Math.min(MAX_COVER_EDGE / longest, 1);
+			const W = Math.max(1, Math.round(w * scale));
+			const H = Math.max(1, Math.round(h * scale));
 			const canvas = document.createElement('canvas');
 			canvas.width = W;
 			canvas.height = H;
 			const ctx = canvas.getContext('2d');
 			if (!ctx) throw new Error('Could not process that image');
-			const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-			const sw = W / scale;
-			const sh = H / scale;
-			const sx = (img.naturalWidth - sw) / 2;
-			const sy = (img.naturalHeight - sh) / 2;
-			ctx.fillStyle = '#000';
-			ctx.fillRect(0, 0, W, H);
-			ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-			const blob = await new Promise<Blob | null>((resolve) =>
-				canvas.toBlob(resolve, 'image/jpeg', 0.85)
-			);
-			if (!blob) throw new Error('Could not process that image');
-			return blob;
+			ctx.clearRect(0, 0, W, H);
+			ctx.drawImage(img, 0, 0, W, H);
+			const blob = await encodeCover(canvas);
+			return { blob, type: blob.type };
 		} finally {
 			URL.revokeObjectURL(url);
 		}
@@ -196,11 +222,11 @@
 		}
 		imageBusy = true;
 		try {
-			const blob = await resizeCover(file);
+			const cover = await prepareCover(file);
 			const res = await fetch(`/api/admin/playlists/${encodeURIComponent(editingId)}/image`, {
 				method: 'POST',
-				headers: { 'content-type': 'image/jpeg' },
-				body: blob
+				headers: { 'content-type': cover.type },
+				body: cover.blob
 			});
 			const body = (await res.json().catch(() => null)) as ApiBody | null;
 			if (!res.ok) throw new Error(body?.error ?? `${res.status}`);
@@ -305,6 +331,7 @@
 	{/if}
 
 	<form
+		id="pl-form"
 		class="pl-form"
 		onsubmit={(e) => {
 			e.preventDefault();
@@ -414,7 +441,7 @@
 							Remove
 						</button>
 					{/if}
-					<span class="pl-id">Cropped to 1200×630 JPEG · max 2 MB</span>
+					<span class="pl-id">Full image, downscaled to max 1200px — no crop · max 2 MB</span>
 				</div>
 			{:else}
 				<p class="pl-empty">Save the playlist first to add a cover image.</p>
@@ -517,7 +544,8 @@
 	.pl-thumb {
 		width: 64px;
 		height: 34px;
-		object-fit: cover;
+		object-fit: contain;
+		background: var(--vr-surface-high);
 		border: 1px solid var(--vr-line-muted);
 		flex-shrink: 0;
 	}
@@ -638,8 +666,7 @@
 		display: block;
 		width: 100%;
 		max-width: 24rem;
-		aspect-ratio: 1200 / 630;
-		object-fit: cover;
+		height: auto;
 		border: 1px solid var(--vr-line-muted);
 	}
 

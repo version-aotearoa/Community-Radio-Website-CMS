@@ -27,7 +27,7 @@
 	{:else}
 		<ul class="cards">
 			{#each data.playlists as playlist (playlist.id)}
-				<li>
+				<li class="card-item">
 					<a class="card" href={`/playlists/${playlist.id}`}>
 						{#if playlist.image}
 							<img class="card-art" src={playlist.image} alt="" loading="lazy" />
@@ -48,6 +48,14 @@
 						</span>
 						</span>
 					</a>
+					{#if data.canEdit}
+						<a
+							class="card-edit mono"
+							href={`/studio?tab=playlists&edit=${encodeURIComponent(playlist.id)}`}
+						>
+							Edit
+						</a>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -82,6 +90,32 @@
 		gap: 1rem;
 	}
 
+	.card-item {
+		position: relative;
+		display: flex;
+	}
+
+	.card-item > .card {
+		flex: 1;
+	}
+
+	.card-edit {
+		position: absolute;
+		top: 0.5rem;
+		right: 0.5rem;
+		font-size: 0.62rem;
+		color: var(--vr-text);
+		text-decoration: none;
+		border: 1px solid var(--vr-line);
+		background: var(--vr-surface);
+		padding: 0.16rem 0.45rem;
+		z-index: 1;
+	}
+
+	.card-edit:hover {
+		border-color: var(--vr-text);
+	}
+
 	.card {
 		border: 1px solid var(--vr-line);
 		background: var(--vr-surface);
@@ -97,8 +131,7 @@
 	.card-art {
 		display: block;
 		width: 100%;
-		aspect-ratio: 1200 / 630;
-		object-fit: cover;
+		height: auto;
 		border-bottom: 1px solid var(--vr-line-muted);
 	}
 
