@@ -43,13 +43,10 @@
 		reversed = page.url.searchParams.get('order') === 'reverse';
 	});
 	const displayed = $derived(reversed ? [...tracks].reverse() : tracks);
-	/** Secondary row line: artist by default; ?info=episode swaps it for show/date. */
-	let showEpisode = $state(page.url.searchParams.get('info') === 'episode');
+	/** Which rows have their episode/date sub-row open, keyed by track id. */
+	let expandedRows = $state<Record<string, boolean>>({});
 	/** Full-size cover viewer. */
 	let coverDialog = $state<HTMLDialogElement | null>(null);
-	$effect(() => {
-		showEpisode = page.url.searchParams.get('info') === 'episode';
-	});
 	const trackIds = $derived(new Set(tracks.map((t) => t.id)));
 
 	const playingHere = $derived(
@@ -147,12 +144,8 @@
 		}));
 	}
 
-	function toggleEpisodeInfo() {
-		showEpisode = !showEpisode;
-		const url = new URL(page.url);
-		if (showEpisode) url.searchParams.set('info', 'episode');
-		else url.searchParams.delete('info');
-		replaceState(url, {});
+	function toggleRow(id: string) {
+		expandedRows = { ...expandedRows, [id]: !expandedRows[id] };
 	}
 
 	function toggleReverse() {
@@ -258,15 +251,6 @@
 			>
 				{reversed ? '↑ Default order' : '↓ Reverse order'}
 			</button>
-			<button
-				class="play-btn ghost"
-				class:active={showEpisode}
-				aria-pressed={showEpisode}
-				title={showEpisode ? 'Show the artist instead' : 'Show the episode and date'}
-				onclick={toggleEpisodeInfo}
-			>
-				{showEpisode ? 'Show artist' : 'Show show/date'}
-			</button>
 			{#if queuedHere}
 				<span class="queue-note mono">Queue is this playlist</span>
 			{/if}
@@ -309,17 +293,37 @@
 						>
 							{t.title || 'Untitled'}
 						</a>
-						{#if showEpisode}
-							<a
-								class="row-episode mono"
-								href={`/shows/${t.show_id}/${t.broadcast_id}${t.mark_seconds !== null ? `?t=${t.mark_seconds}` : ''}`}
-							>
-								{t.show_title} · {fmtDate(t.broadcast_date)}
-							</a>
-						{:else if t.artist}
-							<span class="row-artist">{t.artist}</span>
-						{/if}
+						{#if t.artist}<span class="row-artist">{t.artist}</span>{/if}
 					</span>
+					<button
+						type="button"
+						class="row-toggle"
+						class:open={expandedRows[t.id]}
+						aria-expanded={!!expandedRows[t.id]}
+						aria-controls={`row-ep-${t.id}`}
+						aria-label={`${expandedRows[t.id] ? 'Hide' : 'Show'} episode and date for ${t.title || 'Track'}`}
+						title={expandedRows[t.id] ? 'Hide episode and date' : 'Show episode and date'}
+						onclick={() => toggleRow(t.id)}
+					>
+						<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+							<path
+								d="M6 9l6 6 6-6"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</button>
+					<div id={`row-ep-${t.id}`} class="row-sub" hidden={!expandedRows[t.id]}>
+						<a
+							class="row-episode mono"
+							href={`/shows/${t.show_id}/${t.broadcast_id}${t.mark_seconds !== null ? `?t=${t.mark_seconds}` : ''}`}
+						>
+							{t.show_title} · {fmtDate(t.broadcast_date)}
+						</a>
+					</div>
 				</li>
 			{/each}
 		</ol>
@@ -553,13 +557,13 @@
 	}
 
 	.tracklist li {
-		display: flex;
+		display: grid;
+		grid-template-columns: auto auto auto minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 0.6rem;
+		column-gap: 0.6rem;
 		padding: 0.45rem 0.3rem;
 		border-bottom: 1px solid var(--vr-line-muted);
 		font-size: 0.92rem;
-		flex-wrap: wrap;
 	}
 
 	.tracklist li.active {
@@ -628,8 +632,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.1rem;
-		min-width: 10rem;
-		flex: 1 1 16rem;
+		min-width: 0;
 	}
 
 	.row-title {
@@ -650,8 +653,7 @@
 		border-color: var(--vr-black);
 	}
 
-	.row-artist,
-	.row-episode {
+	.row-artist {
 		min-width: 0;
 		font-size: 0.76rem;
 		color: var(--vr-muted);
@@ -660,9 +662,56 @@
 		text-overflow: ellipsis;
 	}
 
+	.row-toggle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		padding: 0;
+		border: 1px solid var(--vr-line-muted);
+		background: none;
+		color: var(--vr-muted);
+		cursor: pointer;
+		flex-shrink: 0;
+	}
+
+	.row-toggle svg {
+		transition: transform 0.15s ease;
+	}
+
+	.row-toggle:hover,
+	.row-toggle.open {
+		color: var(--vr-text);
+		border-color: var(--vr-text);
+	}
+
+	.row-toggle.open svg {
+		transform: rotate(180deg);
+	}
+
+	.tracklist li.active .row-toggle {
+		color: var(--vr-black);
+		border-color: var(--vr-black);
+	}
+
+	.row-sub {
+		grid-column: 4 / 6;
+		min-width: 0;
+		padding-top: 0.15rem;
+	}
+
 	.row-episode {
+		display: inline-block;
+		max-width: 100%;
+		min-width: 0;
 		font-size: 0.7rem;
+		color: var(--vr-muted);
 		text-decoration: none;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		vertical-align: top;
 	}
 
 	.row-episode:hover {
@@ -670,10 +719,9 @@
 	}
 
 	@media (max-width: 640px) {
-		/* Single-row layout: number · play · art · title / secondary line. */
+		/* Single-row grid: number · play · art · title / secondary line · toggle. */
 		.tracklist li {
-			flex-wrap: nowrap;
-			gap: 0.45rem;
+			column-gap: 0.45rem;
 		}
 
 		.num {
@@ -685,9 +733,9 @@
 			height: 30px;
 		}
 
-		.row-main {
-			min-width: 0;
-			flex: 1 1 auto;
+		.row-toggle {
+			width: 1.5rem;
+			height: 1.5rem;
 		}
 
 		.cover-btn {
