@@ -11,5 +11,11 @@
 			"database_id": "cdb965d1-ac77-414f-a6cf-c4828e4feb31",
 			"migrations_dir": "../../migrations"
 		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "version-radio-media-staging"
+		}
 	]
 }

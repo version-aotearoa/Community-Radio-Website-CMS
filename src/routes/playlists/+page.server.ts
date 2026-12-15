@@ -12,6 +12,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 			title: playlist.title,
 			description: playlist.description,
 			tags: parseTags(playlist.tags),
+			image: playlist.image ?? null,
 			count: (await getPlaylistTracks(db, playlist)).length
 		}))
 	);

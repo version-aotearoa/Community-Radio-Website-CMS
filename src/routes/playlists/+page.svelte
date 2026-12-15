@@ -29,6 +29,10 @@
 			{#each data.playlists as playlist (playlist.id)}
 				<li>
 					<a class="card" href={`/playlists/${playlist.id}`}>
+						{#if playlist.image}
+							<img class="card-art" src={playlist.image} alt="" loading="lazy" />
+						{/if}
+						<span class="card-body">
 						<span class="card-top">
 							<span class="card-title">{playlist.title}</span>
 							<ArrowChip dir="right" />
@@ -41,6 +45,7 @@
 								<span class="tag-chip">{tagLabel(tag, data.tagLabels)}</span>
 							{/each}
 							<span>{playlist.count} track{playlist.count === 1 ? '' : 's'}</span>
+						</span>
 						</span>
 					</a>
 				</li>
@@ -82,12 +87,27 @@
 		background: var(--vr-surface);
 		color: var(--vr-text);
 		text-decoration: none;
+		display: flex;
+		flex-direction: column;
+		min-height: 100%;
+		box-sizing: border-box;
+		overflow: hidden;
+	}
+
+	.card-art {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1200 / 630;
+		object-fit: cover;
+		border-bottom: 1px solid var(--vr-line-muted);
+	}
+
+	.card-body {
 		padding: 1rem 1.1rem;
 		display: flex;
 		flex-direction: column;
 		gap: 0.45rem;
-		min-height: 100%;
-		box-sizing: border-box;
+		flex: 1;
 	}
 
 	.card:hover {

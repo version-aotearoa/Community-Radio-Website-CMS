@@ -26,6 +26,8 @@ export interface PlaylistRow {
 	tags: string;
 	sort: PlaylistSort;
 	published: number;
+	/** Versioned public path (/playlists/cover/<id>?v=<epoch>) or null. */
+	image: string | null;
 	created_at: number;
 	updated_at: number;
 }
@@ -212,6 +214,7 @@ export async function playlistAdminPayload(db: D1Database) {
 			tags: parseTags(p.tags),
 			sort: p.sort,
 			published: p.published === 1,
+			image: p.image ?? null,
 			count: (await getPlaylistTracks(db, p)).length
 		}))
 	);
@@ -246,4 +249,21 @@ export async function parsePlaylistInput(
 	const published = body.published === true || body.published === 1;
 
 	return { ok: true, title, description, tags, sort, published };
+}
+
+/** Set or clear a playlist's cover image path. */
+export async function setPlaylistImage(
+	db: D1Database,
+	id: string,
+	image: string | null
+): Promise<void> {
+	await db
+		.prepare('UPDATE playlist SET image = ?, updated_at = ? WHERE id = ?')
+		.bind(image, Math.floor(Date.now() / 1000), id)
+		.run();
+}
+
+/** R2 object key for a playlist's cover image. */
+export function playlistCoverKey(id: string): string {
+	return `playlist-cover/${id}`;
 }

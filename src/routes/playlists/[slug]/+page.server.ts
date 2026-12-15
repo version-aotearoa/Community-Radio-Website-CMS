@@ -20,7 +20,8 @@ export const load: PageServerLoad = async ({ params, platform }) => {
 			title: playlist.title,
 			description: playlist.description,
 			tags: parseTags(playlist.tags),
-			sort: playlist.sort
+			sort: playlist.sort,
+			image: playlist.image ?? null
 		},
 		tracks,
 		tagLabels

@@ -11,6 +11,7 @@
 		tags: string[];
 		sort: PlaylistSort;
 		published: boolean;
+		image: string | null;
 		count: number;
 	}
 
@@ -46,6 +47,9 @@
 	let chosenTags = $state<string[]>([]);
 	let sort = $state<PlaylistSort>('newest');
 	let published = $state(true);
+	let imageBusy = $state(false);
+
+	const currentImage = $derived(playlists.find((p) => p.id === editingId)?.image ?? null);
 
 	function tagLabel(id: string): string {
 		return tags.find((t) => t.id === id)?.label ?? id;
@@ -144,6 +148,91 @@
 		}
 	}
 
+	/** Resize/crop in the browser to the 1200×630 link-preview JPEG. */
+	async function resizeCover(file: File): Promise<Blob> {
+		const url = URL.createObjectURL(file);
+		try {
+			const img = new Image();
+			await new Promise<void>((resolve, reject) => {
+				img.onload = () => resolve();
+				img.onerror = () => reject(new Error('That file is not a readable image'));
+				img.src = url;
+			});
+			const W = 1200;
+			const H = 630;
+			const canvas = document.createElement('canvas');
+			canvas.width = W;
+			canvas.height = H;
+			const ctx = canvas.getContext('2d');
+			if (!ctx) throw new Error('Could not process that image');
+			const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+			const sw = W / scale;
+			const sh = H / scale;
+			const sx = (img.naturalWidth - sw) / 2;
+			const sy = (img.naturalHeight - sh) / 2;
+			ctx.fillStyle = '#000';
+			ctx.fillRect(0, 0, W, H);
+			ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+			const blob = await new Promise<Blob | null>((resolve) =>
+				canvas.toBlob(resolve, 'image/jpeg', 0.85)
+			);
+			if (!blob) throw new Error('Could not process that image');
+			return blob;
+		} finally {
+			URL.revokeObjectURL(url);
+		}
+	}
+
+	async function onCoverPick(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !editingId) return;
+		error = '';
+		notice = '';
+		if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+			error = 'Pick a JPEG, PNG or WebP image';
+			return;
+		}
+		imageBusy = true;
+		try {
+			const blob = await resizeCover(file);
+			const res = await fetch(`/api/admin/playlists/${encodeURIComponent(editingId)}/image`, {
+				method: 'POST',
+				headers: { 'content-type': 'image/jpeg' },
+				body: blob
+			});
+			const body = (await res.json().catch(() => null)) as ApiBody | null;
+			if (!res.ok) throw new Error(body?.error ?? `${res.status}`);
+			if (body?.playlists) playlists = body.playlists;
+			notice = 'Cover image saved.';
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Upload failed';
+		} finally {
+			imageBusy = false;
+		}
+	}
+
+	async function removeCover() {
+		if (!editingId) return;
+		imageBusy = true;
+		error = '';
+		notice = '';
+		try {
+			const res = await fetch(`/api/admin/playlists/${encodeURIComponent(editingId)}/image`, {
+				method: 'DELETE'
+			});
+			const body = (await res.json().catch(() => null)) as ApiBody | null;
+			if (!res.ok) throw new Error(body?.error ?? `${res.status}`);
+			if (body?.playlists) playlists = body.playlists;
+			notice = 'Cover image removed.';
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Could not remove the image';
+		} finally {
+			imageBusy = false;
+		}
+	}
+
 	async function remove(p: PlaylistRow) {
 		if (!confirm(`Delete the playlist “${p.title}”? The page /playlists/${p.id} will 404.`)) return;
 		busy = true;
@@ -188,6 +277,9 @@
 			{#each playlists as p (p.id)}
 				<li class="pl-row">
 					<span class="pl-info">
+						{#if p.image}
+							<img class="pl-thumb" src={p.image} alt="" loading="lazy" />
+						{/if}
 						<a class="pl-title" href={`/playlists/${p.id}`} target="_blank" rel="noopener">
 							{p.title}
 						</a>
@@ -295,6 +387,40 @@
 			</label>
 		</div>
 
+		<div class="pl-field">
+			<span class="mono">Cover image <span class="pl-id">used for link share previews</span></span>
+			{#if editingId}
+				{#if currentImage}
+					<img class="pl-cover" src={currentImage} alt="Playlist cover" />
+				{/if}
+				<div class="pl-cover-actions">
+					<label class="pl-btn" class:disabled={imageBusy}>
+						{imageBusy ? 'Working…' : currentImage ? 'Replace image' : 'Upload image'}
+						<input
+							class="pl-file"
+							type="file"
+							accept="image/jpeg,image/png,image/webp"
+							disabled={imageBusy}
+							onchange={onCoverPick}
+						/>
+					</label>
+					{#if currentImage}
+						<button
+							type="button"
+							class="pl-btn danger"
+							disabled={imageBusy}
+							onclick={removeCover}
+						>
+							Remove
+						</button>
+					{/if}
+					<span class="pl-id">Cropped to 1200×630 JPEG · max 2 MB</span>
+				</div>
+			{:else}
+				<p class="pl-empty">Save the playlist first to add a cover image.</p>
+			{/if}
+		</div>
+
 		<div class="pl-actions">
 			<button class="pl-btn" type="submit" disabled={busy || !title.trim() || chosenTags.length === 0}>
 				{editingId ? 'Save' : 'Create'}
@@ -386,6 +512,14 @@
 		gap: 0.5rem;
 		flex-wrap: wrap;
 		min-width: 0;
+	}
+
+	.pl-thumb {
+		width: 64px;
+		height: 34px;
+		object-fit: cover;
+		border: 1px solid var(--vr-line-muted);
+		flex-shrink: 0;
 	}
 
 	.pl-title {
@@ -498,6 +632,41 @@
 	.pl-id {
 		color: var(--vr-faint);
 		font-size: 0.6rem;
+	}
+
+	.pl-cover {
+		display: block;
+		width: 100%;
+		max-width: 24rem;
+		aspect-ratio: 1200 / 630;
+		object-fit: cover;
+		border: 1px solid var(--vr-line-muted);
+	}
+
+	.pl-cover-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.pl-file {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+		overflow: hidden;
+	}
+
+	.pl-btn:has(.pl-file) {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.pl-btn.disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 
 	.pl-actions {

@@ -131,12 +131,16 @@
 <Seo
 	title={`${playlist.title} — Playlists — Version Radio`}
 	description={playlist.description || 'A playlist from the Version Radio archive.'}
+	image={playlist.image ?? undefined}
 	url={`/playlists/${playlist.id}`}
 />
 
 <div class="page">
 	<header class="head">
 		<p class="back mono"><a href="/playlists"><ArrowChip dir="left" /> Playlists</a></p>
+		{#if playlist.image}
+			<img class="cover" src={playlist.image} alt="" />
+		{/if}
 		<h1 class="h-lg">{playlist.title}</h1>
 		{#if playlist.description}
 			<p class="desc">{playlist.description}</p>
@@ -238,6 +242,16 @@
 
 	.back a:hover {
 		color: var(--vr-text);
+	}
+
+	.cover {
+		display: block;
+		width: 100%;
+		max-width: 48rem;
+		aspect-ratio: 1200 / 630;
+		object-fit: cover;
+		border: 1px solid var(--vr-line);
+		margin: 0 0 1rem;
 	}
 
 	.desc {

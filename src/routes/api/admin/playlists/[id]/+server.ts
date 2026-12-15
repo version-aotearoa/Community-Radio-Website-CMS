@@ -5,6 +5,7 @@ import {
 	getPlaylist,
 	parsePlaylistInput,
 	playlistAdminPayload,
+	playlistCoverKey,
 	savePlaylist
 } from '$lib/server/playlists';
 import type { RequestHandler } from './$types';
@@ -36,5 +37,6 @@ export const DELETE: RequestHandler = async ({ params, locals, platform }) => {
 	const db = platform!.env.DB;
 	const deleted = await deletePlaylist(db, params.id);
 	if (!deleted) return json({ error: 'Playlist not found' }, { status: 404 });
+	await platform!.env.MEDIA.delete(playlistCoverKey(params.id));
 	return json({ ok: true, ...(await playlistAdminPayload(db)) });
 };
