@@ -186,7 +186,14 @@
 
 <div class="page">
 	<header class="head">
-		<p class="back mono"><a href="/playlists"><ArrowChip dir="left" /> Playlists</a></p>
+		<div class="head-top">
+			<p class="back mono"><a href="/playlists"><ArrowChip dir="left" /> Playlists</a></p>
+			{#if data.canEdit}
+				<a class="edit-link mono" href={`/studio?tab=playlists&edit=${encodeURIComponent(playlist.id)}`}>
+					Edit playlist
+				</a>
+			{/if}
+		</div>
 		{#if playlist.image}
 			<img class="cover" src={playlist.image} alt="" />
 		{/if}
@@ -295,9 +302,31 @@
 		margin-bottom: 1.25rem;
 	}
 
-	.back {
+	.head-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
 		margin: 0 0 0.6rem;
+	}
+
+	.back {
+		margin: 0;
 		font-size: 0.72rem;
+	}
+
+	.edit-link {
+		font-size: 0.68rem;
+		color: var(--vr-muted);
+		text-decoration: none;
+		border: 1px solid var(--vr-line);
+		padding: 0.18rem 0.5rem;
+		white-space: nowrap;
+	}
+
+	.edit-link:hover {
+		color: var(--vr-text);
+		border-color: var(--vr-text);
 	}
 
 	.back a {
@@ -316,8 +345,7 @@
 		display: block;
 		width: 100%;
 		max-width: 48rem;
-		aspect-ratio: 1200 / 630;
-		object-fit: cover;
+		height: auto;
 		border: 1px solid var(--vr-line);
 		margin: 0 0 1rem;
 	}

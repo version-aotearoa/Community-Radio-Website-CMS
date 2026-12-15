@@ -1,10 +1,11 @@
 import { error } from '@sveltejs/kit';
+import { isStaff } from '$lib/server/guard';
 import { getPlaylist, getPlaylistTracks } from '$lib/server/playlists';
 import { getTrackTagMap } from '$lib/server/trackTags';
 import { parseTags } from '$lib/trackTags';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, platform }) => {
+export const load: PageServerLoad = async ({ params, locals, platform }) => {
 	const db = platform!.env.DB;
 	const playlist = await getPlaylist(db, params.slug);
 	if (!playlist || !playlist.published) error(404, 'Playlist not found');
@@ -24,6 +25,7 @@ export const load: PageServerLoad = async ({ params, platform }) => {
 			image: playlist.image ?? null
 		},
 		tracks,
-		tagLabels
+		tagLabels,
+		canEdit: isStaff(locals.user)
 	};
 };
