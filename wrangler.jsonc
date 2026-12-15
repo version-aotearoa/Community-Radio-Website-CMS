@@ -14,5 +14,11 @@
 			"database_id": "ff59ab72-9c3c-461a-b0ee-b7123fd0c875",
 			"migrations_dir": "migrations"
 		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "version-radio-media"
+		}
 	]
 }

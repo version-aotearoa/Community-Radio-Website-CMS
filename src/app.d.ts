@@ -49,6 +49,8 @@ declare global {
 	// Secrets / vars not derived from wrangler bindings.
 	interface CloudflareBindings {
 		AUTH_SECRET: string;
+		/** R2 bucket for uploaded media (playlist cover images). */
+		MEDIA: R2Bucket;
 		/** Server-only AzuraCast API key (station media access, used for waveforms). */
 		AZURACAST_API_KEY?: string;
 		CHAT_ADMIN_TOKEN?: string;

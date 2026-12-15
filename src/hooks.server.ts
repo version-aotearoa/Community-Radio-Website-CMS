@@ -66,9 +66,12 @@ export async function handle({ event, resolve }) {
 	// Never let the browser (or edge) cache SSR responses: HTML pages and data
 	// must be fresh on every load (Safari heuristically caches responses with
 	// no Cache-Control header). Static assets bypass the worker entirely.
-	// Asset proxies (/media) set their own long-lived cache headers, so exempt
-	// them here or the edge cache never engages.
-	if (!event.url.pathname.startsWith('/media/')) {
+	// Asset proxies (/media) and playlist covers (R2) set their own long-lived
+	// cache headers, so exempt them here or the edge cache never engages.
+	if (
+		!event.url.pathname.startsWith('/media/') &&
+		!event.url.pathname.startsWith('/playlists/cover/')
+	) {
 		event.setHeaders({ 'cache-control': 'no-store' });
 	}
 
