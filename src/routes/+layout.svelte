@@ -241,7 +241,7 @@
 				<a href="/chat" class:active={path.startsWith('/chat')}>Chat</a>
 				<a href="/news" class:active={path.startsWith('/news')}>News</a>
 				<a href="/info" class:active={path.startsWith('/info')}>Info</a>
-				{#if user && user.role === 'admin'}
+				{#if user && (user.role === 'admin' || user.role === 'dj')}
 					<a href="/studio" class:active={path.startsWith('/studio')}>Studio</a>
 				{/if}
 				<!-- Install prompt disabled for now
@@ -288,7 +288,7 @@
 					<a href="/news" onclick={closeMenu}>News</a>
 					<a href="/info" onclick={closeMenu}>Info</a>
 					{#if user}
-						{#if user.role === 'admin'}
+						{#if user.role === 'admin' || user.role === 'dj'}
 							<a href="/studio" onclick={closeMenu}>Studio</a>
 						{/if}
 						<a href="/account" onclick={closeMenu}>My Version</a>

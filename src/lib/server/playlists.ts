@@ -6,8 +6,19 @@ import { broadcastEnded, todayStr, zonedNow } from '$lib/server/shows';
 
 /** Studio-managed, tag-driven playlists (migrations/0042). */
 
-export type PlaylistSort = 'newest' | 'oldest' | 'random';
-export const PLAYLIST_SORTS: readonly PlaylistSort[] = ['newest', 'oldest', 'random'];
+export type PlaylistSort =
+	| 'newest'
+	| 'oldest'
+	| 'aired-newest'
+	| 'aired-oldest'
+	| 'random';
+export const PLAYLIST_SORTS: readonly PlaylistSort[] = [
+	'newest',
+	'oldest',
+	'aired-newest',
+	'aired-oldest',
+	'random'
+];
 
 export function isPlaylistSort(value: unknown): value is PlaylistSort {
 	return typeof value === 'string' && (PLAYLIST_SORTS as readonly string[]).includes(value);
@@ -93,7 +104,11 @@ export async function getPlaylistTracks(
 	const order =
 		playlist.sort === 'oldest'
 			? 't.created_at ASC, b.date ASC, t.position ASC'
-			: 't.created_at DESC, b.date DESC, t.position ASC';
+			: playlist.sort === 'aired-newest'
+				? 'b.date DESC, t.created_at DESC, t.position ASC'
+				: playlist.sort === 'aired-oldest'
+					? 'b.date ASC, t.created_at ASC, t.position ASC'
+					: 't.created_at DESC, b.date DESC, t.position ASC';
 	const { results } = await db
 		.prepare(
 			`SELECT t.id, t.title, t.artist, t.album, t.url, t.tags, t.mark_seconds, t.created_at,

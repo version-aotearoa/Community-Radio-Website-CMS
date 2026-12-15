@@ -179,15 +179,34 @@
 
 	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners', 'tags', 'playlists'] as const;
 	type StudioTab = (typeof STUDIO_TABS)[number];
+	/** DJs get the tag + playlist managers; every other tab stays admin-only. */
+	const DJ_TABS: readonly StudioTab[] = ['tags', 'playlists'];
+	const TAB_LABELS: Record<StudioTab, string> = {
+		'shows-events': 'Shows/Events',
+		create: 'Create',
+		'add-episode': 'Add Episode',
+		featured: 'Featured',
+		news: 'News',
+		users: 'Users',
+		chat: 'Chat',
+		listeners: 'Listeners',
+		tags: 'Tags',
+		playlists: 'Playlists'
+	};
+	const visibleTabs = $derived(STUDIO_TABS.filter((tab) => isAdmin || DJ_TABS.includes(tab)));
 
 	const requestedTab = page.url.searchParams.get('tab');
+	const initialAdmin = untrack(() => isAdmin);
 	let activeTab = $state<StudioTab>(
-		requestedTab && (STUDIO_TABS as readonly string[]).includes(requestedTab)
+		requestedTab && (initialAdmin ? STUDIO_TABS : DJ_TABS).includes(requestedTab as StudioTab)
 			? (requestedTab as StudioTab)
-			: 'shows-events'
+			: initialAdmin
+				? 'shows-events'
+				: 'playlists'
 	);
 
 	function selectTab(tab: StudioTab) {
+		if (!isAdmin && !DJ_TABS.includes(tab)) return;
 		activeTab = tab;
 		const url = new URL(page.url);
 		url.searchParams.set('tab', tab);
@@ -918,56 +937,11 @@
 <h1 class="h-lg">DJ Studio</h1>
 
 <div class="tabs" role="tablist">
-	<button
-		class="tab"
-		class:active={activeTab === 'shows-events'}
-		onclick={() => selectTab('shows-events')}
-	>
-		Shows/Events
-	</button>
-	<button class="tab" class:active={activeTab === 'create'} onclick={() => selectTab('create')}>
-		Create
-	</button>
-	<button
-		class="tab"
-		class:active={activeTab === 'add-episode'}
-		onclick={() => selectTab('add-episode')}
-	>
-		Add Episode
-	</button>
-	<button
-		class="tab"
-		class:active={activeTab === 'featured'}
-		onclick={() => selectTab('featured')}
-	>
-		Featured
-	</button>
-	<button class="tab" class:active={activeTab === 'news'} onclick={() => selectTab('news')}>
-		News
-	</button>
-	<button class="tab" class:active={activeTab === 'users'} onclick={() => selectTab('users')}>
-		Users
-	</button>
-	<button class="tab" class:active={activeTab === 'chat'} onclick={() => selectTab('chat')}>
-		Chat
-	</button>
-	<button
-		class="tab"
-		class:active={activeTab === 'listeners'}
-		onclick={() => selectTab('listeners')}
-	>
-		Listeners
-	</button>
-	<button class="tab" class:active={activeTab === 'tags'} onclick={() => selectTab('tags')}>
-		Tags
-	</button>
-	<button
-		class="tab"
-		class:active={activeTab === 'playlists'}
-		onclick={() => selectTab('playlists')}
-	>
-		Playlists
-	</button>
+	{#each visibleTabs as tab (tab)}
+		<button class="tab" class:active={activeTab === tab} onclick={() => selectTab(tab)}>
+			{TAB_LABELS[tab]}
+		</button>
+	{/each}
 </div>
 
 {#if isAdmin && activeTab === 'create'}
@@ -1822,13 +1796,13 @@
 	</section>
 {/if}
 
-{#if isAdmin && activeTab === 'tags'}
+{#if activeTab === 'tags'}
 	<section>
 		<TrackTagsAdmin />
 	</section>
 {/if}
 
-{#if isAdmin && activeTab === 'playlists'}
+{#if activeTab === 'playlists'}
 	<section>
 		<PlaylistsAdmin />
 	</section>

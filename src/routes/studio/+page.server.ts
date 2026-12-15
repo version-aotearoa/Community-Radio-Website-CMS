@@ -1,4 +1,4 @@
-import { requireAdmin } from '$lib/server/guard';
+import { requireDj } from '$lib/server/guard';
 import { getAllShows } from '$lib/server/shows';
 import { episodeRoomKey, parseEpisodeRoomKey } from '$lib/chat';
 import type { PageServerLoad } from './$types';
@@ -11,7 +11,7 @@ interface StudioEpisodeRow {
 }
 
 export const load: PageServerLoad = async ({ locals, platform, url }) => {
-	const user = requireAdmin(locals, '/studio');
+	const user = requireDj(locals, '/studio');
 	const db = platform!.env.DB;
 	const recentEpisodes = await db
 		.prepare(

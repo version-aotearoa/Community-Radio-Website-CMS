@@ -1,5 +1,10 @@
 import { redirect } from '@sveltejs/kit';
 
+/** True for staff accounts (DJ or admin) — used by the tag/playlist management APIs. */
+export function isStaff(user: App.User | null | undefined): boolean {
+	return user?.role === 'admin' || user?.role === 'dj';
+}
+
 /** Redirects unauthenticated / non-DJ visitors; returns the DJ user. */
 export function requireDj(locals: App.Locals, fallback = '/'): App.User {
 	const user = locals.user;

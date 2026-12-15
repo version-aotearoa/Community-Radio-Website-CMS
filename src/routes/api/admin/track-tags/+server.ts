@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { isStaff } from '$lib/server/guard';
 import { isValidTagId, slugifyTag } from '$lib/trackTags';
 import {
 	createTrackTag,
@@ -18,13 +19,13 @@ async function listTags(db: D1Database) {
 }
 
 export const GET: RequestHandler = async ({ locals, platform }) => {
-	if (locals.user?.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+	if (!isStaff(locals.user)) return json({ error: 'Forbidden' }, { status: 403 });
 	return json({ tags: await listTags(platform!.env.DB) });
 };
 
 /** Admin actions on the track-tag vocabulary: create | rename | move | delete. */
 export const POST: RequestHandler = async ({ request, locals, platform }) => {
-	if (locals.user?.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+	if (!isStaff(locals.user)) return json({ error: 'Forbidden' }, { status: 403 });
 	const db = platform!.env.DB;
 
 	let body: Record<string, unknown>;

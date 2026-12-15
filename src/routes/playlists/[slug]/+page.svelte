@@ -26,6 +26,7 @@
 		show_title: string;
 		broadcast_id: string;
 		broadcast_date: string;
+		created_at: number;
 	}
 
 	let { data } = $props();
@@ -50,9 +51,22 @@
 	const queuedHere = $derived(
 		$playQueue.length > 0 && $playQueue.some((item) => trackIds.has(item.trackId))
 	);
+	/** Date-added sorts show when each track was added, so the order reads clearly. */
+	const showAdded = $derived(playlist.sort === 'newest' || playlist.sort === 'oldest');
 
 	function currentTrackId(): string | null {
 		return $playback.kind === 'media' ? ($playback.trackId ?? null) : null;
+	}
+
+	function fmtAdded(sec: number): string {
+		return new Intl.DateTimeFormat('en-NZ', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
+			.format(new Date(sec * 1000))
+			.replace(/\s/g, ' ');
 	}
 
 	function fmtDate(dateStr: string): string {
@@ -211,6 +225,9 @@
 					>
 						{t.show_title} · {fmtDate(t.broadcast_date)}
 					</a>
+					{#if showAdded}
+						<span class="row-added mono">Added {fmtAdded(t.created_at)}</span>
+					{/if}
 				</li>
 			{/each}
 		</ol>
@@ -352,6 +369,7 @@
 	.tracklist li.active .num,
 	.tracklist li.active .row-artist,
 	.tracklist li.active .row-episode,
+	.tracklist li.active .row-added,
 	.tracklist li.active .tag-chip {
 		color: var(--vr-black);
 		border-color: var(--vr-black);
@@ -416,5 +434,11 @@
 
 	.row-episode:hover {
 		text-decoration: underline;
+	}
+
+	.row-added {
+		font-size: 0.64rem;
+		color: var(--vr-faint);
+		white-space: nowrap;
 	}
 </style>

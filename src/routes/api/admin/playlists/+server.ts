@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { isStaff } from '$lib/server/guard';
 import { slugify } from '$lib/slug';
 import {
 	getPlaylist,
@@ -10,12 +11,12 @@ import {
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ locals, platform }) => {
-	if (locals.user?.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+	if (!isStaff(locals.user)) return json({ error: 'Forbidden' }, { status: 403 });
 	return json(await playlistAdminPayload(platform!.env.DB));
 };
 
 export const POST: RequestHandler = async ({ request, locals, platform }) => {
-	if (locals.user?.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+	if (!isStaff(locals.user)) return json({ error: 'Forbidden' }, { status: 403 });
 	const db = platform!.env.DB;
 
 	let body: Record<string, unknown>;

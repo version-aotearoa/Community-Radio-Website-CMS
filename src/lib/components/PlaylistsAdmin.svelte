@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { slugify } from '$lib/slug';
 
-	type PlaylistSort = 'newest' | 'oldest' | 'random';
+	type PlaylistSort = 'newest' | 'oldest' | 'aired-newest' | 'aired-oldest' | 'random';
 
 	interface PlaylistRow {
 		id: string;
@@ -28,6 +28,8 @@
 	const SORTS: { id: PlaylistSort; label: string }[] = [
 		{ id: 'newest', label: 'Newest added first' },
 		{ id: 'oldest', label: 'Oldest added first' },
+		{ id: 'aired-newest', label: 'Episode date — newest first' },
+		{ id: 'aired-oldest', label: 'Episode date — oldest first' },
 		{ id: 'random', label: 'Random (shuffle)' }
 	];
 

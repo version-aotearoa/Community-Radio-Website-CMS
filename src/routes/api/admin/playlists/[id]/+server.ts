@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { isStaff } from '$lib/server/guard';
 import {
 	deletePlaylist,
 	getPlaylist,
@@ -9,7 +10,7 @@ import {
 import type { RequestHandler } from './$types';
 
 export const PUT: RequestHandler = async ({ request, params, locals, platform }) => {
-	if (locals.user?.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+	if (!isStaff(locals.user)) return json({ error: 'Forbidden' }, { status: 403 });
 	const db = platform!.env.DB;
 
 	const existing = await getPlaylist(db, params.id);
@@ -31,7 +32,7 @@ export const PUT: RequestHandler = async ({ request, params, locals, platform })
 };
 
 export const DELETE: RequestHandler = async ({ params, locals, platform }) => {
-	if (locals.user?.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+	if (!isStaff(locals.user)) return json({ error: 'Forbidden' }, { status: 403 });
 	const db = platform!.env.DB;
 	const deleted = await deletePlaylist(db, params.id);
 	if (!deleted) return json({ error: 'Playlist not found' }, { status: 404 });
