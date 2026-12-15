@@ -7,6 +7,8 @@ export interface CsvTrack {
 	url?: string;
 	/** Cue marker in the episode recording, in seconds (blank = no marker). */
 	markSeconds?: number | null;
+	/** Local (Aotearoa/NZ) producer. */
+	local?: boolean;
 }
 
 export interface TrackCsvResult {
@@ -21,8 +23,12 @@ const HEADER_ALIASES = {
 	artist: ['artist', 'performer', 'band', 'act'],
 	album: ['album', 'record', 'lp', 'release', 'label', 'label name'],
 	url: ['url', 'link', 'track url', 'bandcamp url', 'bandcamp'],
-	mark: ['time', 'timestamp', 'mark', 'marker', 'cue', 'start', 'start time']
+	mark: ['time', 'timestamp', 'mark', 'marker', 'cue', 'start', 'start time'],
+	local: ['local', 'local producer', 'nz', 'aotearoa']
 } as const;
+
+/** Cell values that mean "yes" in the local column. */
+const LOCAL_TRUE = new Set(['yes', 'y', 'true', '1', 'local', 'nz', 'aotearoa']);
 
 const URL_RE = /^https?:\/\/\S+$/i;
 /** Clock-shaped cell (`12:34`, `1:02:03`) — used to spot a time column without a header. */
@@ -162,6 +168,7 @@ export function parseTracksCsv(
 	let albumIdx: number | null = 2;
 	let urlIdx: number | null = null;
 	let markIdx: number | null = null;
+	let localIdx: number | null = null;
 	if (header) {
 		start = 1;
 		titleIdx = mapColumn(records[0], HEADER_ALIASES.title);
@@ -169,6 +176,7 @@ export function parseTracksCsv(
 		albumIdx = mapColumn(records[0], HEADER_ALIASES.album);
 		urlIdx = mapUrlColumn(records[0]);
 		markIdx = mapColumn(records[0], HEADER_ALIASES.mark);
+		localIdx = mapColumn(records[0], HEADER_ALIASES.local);
 	} else {
 		// No header: any URL-shaped cell becomes the link column and a
 		// clock-shaped cell the time column; the rest fill title, artist, album
@@ -194,6 +202,7 @@ export function parseTracksCsv(
 		const url = (urlIdx !== null ? (record[urlIdx] ?? '') : '').trim();
 		const title = (titleIdx !== null ? (record[titleIdx] ?? '') : '').trim();
 		const markRaw = (markIdx !== null ? (record[markIdx] ?? '') : '').trim();
+		const localRaw = (localIdx !== null ? (record[localIdx] ?? '') : '').trim().toLowerCase();
 		const parsedMark = parseTrackTime(markRaw);
 		if (markRaw !== '' && !parsedMark.ok) skippedMarks += 1;
 		// Keep time-only rows: a cue can exist before its title is filled in.
@@ -204,7 +213,8 @@ export function parseTracksCsv(
 			artist: (artistIdx !== null ? (record[artistIdx] ?? '') : '').trim().slice(0, 200),
 			album: (albumIdx !== null ? (record[albumIdx] ?? '') : '').trim().slice(0, 200),
 			...(url ? { url: url.slice(0, 500) } : {}),
-			...(hasMark ? { markSeconds: parsedMark.seconds } : {})
+			...(hasMark ? { markSeconds: parsedMark.seconds } : {}),
+			...(LOCAL_TRUE.has(localRaw) ? { local: true } : {})
 		});
 	}
 	return { tracks, header, skippedMarks };
@@ -218,6 +228,7 @@ export interface TrackCsvRow {
 	artist?: string;
 	album?: string;
 	url?: string | null;
+	local?: boolean;
 }
 
 function csvCell(value: string): string {
@@ -230,7 +241,7 @@ function csvCell(value: string): string {
  * exported file re-imports unchanged. BOM + CRLF keep Excel/Numbers happy.
  */
 export function toTracksCsv(rows: TrackCsvRow[]): string {
-	const lines = ['#,time,title,artist,album,url'];
+	const lines = ['#,time,title,artist,album,local,url'];
 	rows.forEach((row, i) => {
 		lines.push(
 			[
@@ -239,6 +250,7 @@ export function toTracksCsv(rows: TrackCsvRow[]): string {
 				csvCell(row.title ?? ''),
 				csvCell(row.artist ?? ''),
 				csvCell(row.album ?? ''),
+				row.local ? 'yes' : '',
 				csvCell(row.url ?? '')
 			].join(',')
 		);

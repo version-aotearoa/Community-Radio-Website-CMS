@@ -135,6 +135,7 @@
 		id: string;
 		date: string;
 		title: string;
+		subtitle: string | null;
 		replayUrl: string;
 		art: string | null;
 	}
@@ -173,6 +174,7 @@
 		playMedia({
 			url: next.replayUrl,
 			title: next.title,
+			subtitle: next.subtitle,
 			artist: null,
 			art: next.art,
 			show,
@@ -362,7 +364,7 @@
 		let artist = '';
 		if (media) {
 			title = media.title;
-			artist = media.artist ?? '';
+			artist = media.subtitle || media.artist || '';
 		} else if (isLive) {
 			// Live: never let stale encoder metadata reach the lock screen.
 			if (identity) {
@@ -1046,7 +1048,10 @@
 	}
 
 	function trackText() {
-		if (media) return `${media.title}${media.artist ? ` — ${media.artist}` : ''}`;
+		if (media) {
+			const extra = media.subtitle || media.artist;
+			return extra ? `${media.title} — ${extra}` : media.title;
+		}
 		// A live DJ's stream metadata can be stale until the encoder sends new
 		// metadata, so while live we show the DB show identity (or the streamer
 		// name) instead of the raw nowPlaying text.
@@ -1310,7 +1315,7 @@
 					{/if}
 				{:else}
 					{#if media?.show}
-						<a class="showlink mono" href={media.href ?? `/shows/${media.show.id}`}>{media.show.title} <ArrowChip dir="right" /></a>
+						<a class="showlink mono" href={media.href ?? `/shows/${media.show.id}`}>View episode <ArrowChip dir="right" /></a>
 					{/if}
 				{/if}
 			</div>

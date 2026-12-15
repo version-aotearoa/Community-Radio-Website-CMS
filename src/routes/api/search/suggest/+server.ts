@@ -8,5 +8,6 @@ const MIN_QUERY = 2;
 export const GET: RequestHandler = async ({ url, platform }) => {
 	const query = (url.searchParams.get('q') ?? '').trim().slice(0, 80);
 	if (query.length < MIN_QUERY) return json({ artists: [], tracks: [] });
-	return json(await getTrackSearchSuggestions(platform!.env.DB, query));
+	const localOnly = url.searchParams.get('local') === '1';
+	return json(await getTrackSearchSuggestions(platform!.env.DB, query, { localOnly }));
 };

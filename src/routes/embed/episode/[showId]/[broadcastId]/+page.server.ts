@@ -38,7 +38,8 @@ export const load: PageServerLoad = async ({ params, platform, setHeaders }) => 
 			title: track.title,
 			artist: track.artist,
 			markSeconds: track.mark_seconds as number,
-			bandcampUrl: isBandcampPageUrl(track.url ?? '') ? track.url : null
+			bandcampUrl: isBandcampPageUrl(track.url ?? '') ? track.url : null,
+			local: Boolean(track.local_producer)
 		}))
 		.sort((a, b) => a.markSeconds - b.markSeconds);
 

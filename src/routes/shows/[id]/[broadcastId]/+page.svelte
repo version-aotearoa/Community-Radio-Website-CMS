@@ -498,7 +498,8 @@
 	function replaySource(startAt: number | null = null) {
 		return {
 			url: broadcast.replay_url!,
-			title: broadcast.title ?? show.title,
+			title: show.title,
+			subtitle: broadcast.title ?? null,
 			artist: show.kind === 'event' ? null : (show.dj_name ?? null),
 			art: artUrl,
 			show: { id: show.id, title: show.title },
@@ -1027,6 +1028,9 @@
 						{#if t.album}
 							<span class="album">{t.album}</span>
 						{/if}
+						{#if t.local_producer}
+							<span class="tag-local mono">Local</span>
+						{/if}
 						{#if trackError[t.id]}
 							<span class="track-err" title={trackError[t.id]}>{trackError[t.id]}</span>
 						{/if}
@@ -1061,6 +1065,9 @@
 						{/if}
 						{#if t.album}
 							<span class="album">{t.album}</span>
+						{/if}
+						{#if t.local_producer}
+							<span class="tag-local mono">Local</span>
 						{/if}
 						{#if t.url}
 							<a class="url-fallback" href={t.url} target="_blank" rel="noopener noreferrer" title={t.url}>
@@ -1479,6 +1486,24 @@
 	}
 
 	.tracklist li.active .bc-link {
+		color: var(--vr-black);
+	}
+
+	/* Local-producer marker on track rows. */
+	.tag-local {
+		flex-shrink: 0;
+		margin-left: 0.35rem;
+		padding: 0 0.35rem;
+		border: 1px solid var(--vr-green);
+		color: var(--vr-green);
+		font-size: 0.62rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+
+	.tracklist li.active .tag-local {
+		border-color: var(--vr-black);
 		color: var(--vr-black);
 	}
 
