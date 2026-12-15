@@ -43,6 +43,11 @@
 		reversed = page.url.searchParams.get('order') === 'reverse';
 	});
 	const displayed = $derived(reversed ? [...tracks].reverse() : tracks);
+	/** Secondary row line: artist by default; ?info=episode swaps it for show/date. */
+	let showEpisode = $state(page.url.searchParams.get('info') === 'episode');
+	$effect(() => {
+		showEpisode = page.url.searchParams.get('info') === 'episode';
+	});
 	const trackIds = $derived(new Set(tracks.map((t) => t.id)));
 
 	const playingHere = $derived(
@@ -140,6 +145,14 @@
 		}));
 	}
 
+	function toggleEpisodeInfo() {
+		showEpisode = !showEpisode;
+		const url = new URL(page.url);
+		if (showEpisode) url.searchParams.set('info', 'episode');
+		else url.searchParams.delete('info');
+		replaceState(url, {});
+	}
+
 	function toggleReverse() {
 		reversed = !reversed;
 		const url = new URL(page.url);
@@ -235,6 +248,15 @@
 			>
 				{reversed ? '↑ Default order' : '↓ Reverse order'}
 			</button>
+			<button
+				class="play-btn ghost"
+				class:active={showEpisode}
+				aria-pressed={showEpisode}
+				title={showEpisode ? 'Show the artist instead' : 'Show the episode and date'}
+				onclick={toggleEpisodeInfo}
+			>
+				{showEpisode ? 'Show artist' : 'Show show/date'}
+			</button>
 			{#if queuedHere}
 				<span class="queue-note mono">Queue is this playlist</span>
 			{/if}
@@ -277,15 +299,17 @@
 						>
 							{t.title || 'Untitled'}
 						</a>
-						{#if t.artist}<span class="row-artist">{t.artist}</span>{/if}
+						{#if showEpisode}
+							<a
+								class="row-episode mono"
+								href={`/shows/${t.show_id}/${t.broadcast_id}${t.mark_seconds !== null ? `?t=${t.mark_seconds}` : ''}`}
+							>
+								{t.show_title} · {fmtDate(t.broadcast_date)}
+							</a>
+						{:else if t.artist}
+							<span class="row-artist">{t.artist}</span>
+						{/if}
 					</span>
-					<a
-						class="row-episode mono"
-						href={`/shows/${t.show_id}/${t.broadcast_id}${t.mark_seconds !== null ? `?t=${t.mark_seconds}` : ''}`}
-					>
-						<span class="ep-show">{t.show_title}</span>
-						<span class="ep-date">{fmtDate(t.broadcast_date)}</span>
-					</a>
 				</li>
 			{/each}
 		</ol>
@@ -457,8 +481,7 @@
 
 	.tracklist li.active .num,
 	.tracklist li.active .row-artist,
-	.tracklist li.active .row-episode,
-	.tracklist li.active .ep-date {
+	.tracklist li.active .row-episode {
 		color: var(--vr-black);
 		border-color: var(--vr-black);
 	}
@@ -539,22 +562,19 @@
 		border-color: var(--vr-black);
 	}
 
-	.row-artist {
+	.row-artist,
+	.row-episode {
+		min-width: 0;
 		font-size: 0.76rem;
 		color: var(--vr-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.row-episode {
-		display: inline-flex;
-		align-items: baseline;
 		font-size: 0.7rem;
-		color: var(--vr-muted);
 		text-decoration: none;
-		white-space: nowrap;
-	}
-
-	.ep-show::after {
-		content: ' · ';
 	}
 
 	.row-episode:hover {
@@ -562,7 +582,7 @@
 	}
 
 	@media (max-width: 640px) {
-		/* Single-row layout: number · play · art · title… · Show / date column. */
+		/* Single-row layout: number · play · art · title / secondary line. */
 		.tracklist li {
 			flex-wrap: nowrap;
 			gap: 0.45rem;
@@ -580,35 +600,6 @@
 		.row-main {
 			min-width: 0;
 			flex: 1 1 auto;
-		}
-
-		.row-artist {
-			display: none;
-		}
-
-		.row-episode {
-			flex-direction: column;
-			align-items: flex-end;
-			flex-shrink: 0;
-			max-width: 7rem;
-			line-height: 1.15;
-			text-align: right;
-		}
-
-		.ep-show {
-			max-width: 100%;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		.ep-show::after {
-			content: none;
-		}
-
-		.ep-date {
-			font-size: 0.62rem;
-			color: var(--vr-faint);
 		}
 	}
 </style>
