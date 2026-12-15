@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import Seo from '$lib/components/Seo.svelte';
 	import ArrowChip from '$lib/components/ArrowChip.svelte';
+	import { bandcampArtUrl } from '$lib/bandcamp';
 	import { tagLabel } from '$lib/trackTags';
 	import {
 		playback,
@@ -26,6 +28,7 @@
 		show_title: string;
 		broadcast_id: string;
 		broadcast_date: string;
+		stream_art_id: string | null;
 	}
 
 	let { data } = $props();
@@ -50,6 +53,51 @@
 	const queuedHere = $derived(
 		$playQueue.length > 0 && $playQueue.some((item) => trackIds.has(item.trackId))
 	);
+
+	const BANDCAMP_PLACEHOLDER = '/bandcamp-placeholder.svg';
+	/** Freshly-resolved Bandcamp art per track (filled by the background prefetch). */
+	let trackMeta = $state<Record<string, { art: string | null }>>({});
+
+	function artFor(t: Track): string {
+		return trackMeta[t.id]?.art ?? bandcampArtUrl(t.stream_art_id) ?? BANDCAMP_PLACEHOLDER;
+	}
+
+	function onArtError(e: Event) {
+		const img = e.currentTarget as HTMLImageElement;
+		if (!img.src.endsWith(BANDCAMP_PLACEHOLDER)) img.src = BANDCAMP_PLACEHOLDER;
+	}
+
+	/**
+	 * Rows without a cached Bandcamp art id get resolved in the background
+	 * (two at a time, capped), reusing the same endpoint the player uses — it
+	 * caches title/art in D1, so only the first visitor pays the fetch.
+	 */
+	async function prefetchMissing() {
+		const pending = tracks.filter((t) => !t.stream_art_id).slice(0, 30);
+		if (pending.length === 0) return;
+		let cursor = 0;
+		async function worker() {
+			while (cursor < pending.length) {
+				const t = pending[cursor++];
+				if (trackMeta[t.id]?.art) continue;
+				try {
+					const res = await fetch(`/api/tracks/${t.id}/stream`);
+					if (res.ok) {
+						const body = (await res.json()) as { art?: string | null };
+						trackMeta[t.id] = { art: body.art ?? null };
+					}
+				} catch {
+					// best-effort prefetch
+				}
+				if (cursor < pending.length) await new Promise((r) => setTimeout(r, 200));
+			}
+		}
+		await Promise.all([worker(), worker()]);
+	}
+
+	onMount(() => {
+		void prefetchMissing();
+	});
 
 
 	function currentTrackId(): string | null {
@@ -83,7 +131,7 @@
 			trackId: t.id,
 			title: t.title,
 			artist: t.artist || null,
-			art: t.art ?? null,
+			art: bandcampArtUrl(t.stream_art_id) ?? t.art ?? null,
 			show: { id: t.show_id, title: t.show_title },
 			href: `/shows/${t.show_id}/${t.broadcast_id}`,
 			broadcastId: t.broadcast_id,
@@ -201,6 +249,7 @@
 							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" /></svg>
 						{/if}
 					</button>
+					<img class="row-art" src={artFor(t)} alt="" loading="lazy" onerror={onArtError} />
 					<span class="row-main">
 						<span class="row-title">{t.title || 'Untitled'}</span>
 						{#if t.artist}<span class="row-artist">{t.artist}</span>{/if}
@@ -209,7 +258,8 @@
 						class="row-episode mono"
 						href={`/shows/${t.show_id}/${t.broadcast_id}${t.mark_seconds !== null ? `?t=${t.mark_seconds}` : ''}`}
 					>
-						{t.show_title} · {fmtDate(t.broadcast_date)}
+						<span class="ep-show">{t.show_title}</span>
+						<span class="ep-date">{fmtDate(t.broadcast_date)}</span>
 					</a>
 				</li>
 			{/each}
@@ -361,8 +411,13 @@
 
 	.tracklist li.active .num,
 	.tracklist li.active .row-artist,
-	.tracklist li.active .row-episode {
+	.tracklist li.active .row-episode,
+	.tracklist li.active .ep-date {
 		color: var(--vr-black);
+		border-color: var(--vr-black);
+	}
+
+	.tracklist li.active .row-art {
 		border-color: var(--vr-black);
 	}
 
@@ -393,6 +448,15 @@
 		height: 12px;
 	}
 
+	.row-art {
+		flex: 0 0 auto;
+		width: 36px;
+		height: 36px;
+		object-fit: cover;
+		border: 1px solid var(--vr-line-muted);
+		background: var(--vr-surface-high);
+	}
+
 	.row-main {
 		display: flex;
 		flex-direction: column;
@@ -411,13 +475,76 @@
 	}
 
 	.row-episode {
+		display: inline-flex;
+		align-items: baseline;
 		font-size: 0.7rem;
 		color: var(--vr-muted);
 		text-decoration: none;
 		white-space: nowrap;
 	}
 
+	.ep-show::after {
+		content: ' · ';
+	}
+
 	.row-episode:hover {
 		text-decoration: underline;
+	}
+
+	@media (max-width: 640px) {
+		/* Single-row layout: number · play · art · title… · Show / date column. */
+		.tracklist li {
+			flex-wrap: nowrap;
+			gap: 0.45rem;
+		}
+
+		.num {
+			width: 1.15rem;
+		}
+
+		.row-art {
+			width: 30px;
+			height: 30px;
+		}
+
+		.row-main {
+			min-width: 0;
+			flex: 1 1 auto;
+		}
+
+		.row-title {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.row-artist {
+			display: none;
+		}
+
+		.row-episode {
+			flex-direction: column;
+			align-items: flex-end;
+			flex-shrink: 0;
+			max-width: 7rem;
+			line-height: 1.15;
+			text-align: right;
+		}
+
+		.ep-show {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.ep-show::after {
+			content: none;
+		}
+
+		.ep-date {
+			font-size: 0.62rem;
+			color: var(--vr-faint);
+		}
 	}
 </style>

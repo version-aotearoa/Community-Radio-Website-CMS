@@ -46,6 +46,8 @@ export interface PlaylistTrack {
 	show_title: string;
 	broadcast_id: string;
 	broadcast_date: string;
+	/** Bandcamp art id cached in D1 once the track stream is resolved. */
+	stream_art_id: string | null;
 }
 
 export async function getPlaylists(db: D1Database): Promise<PlaylistRow[]> {
@@ -98,7 +100,7 @@ export async function getPlaylistTracks(
 	const { results } = await db
 		.prepare(
 			`SELECT t.id, t.title, t.artist, t.album, t.url, t.tags, t.mark_seconds,
-			        t.position,
+			        t.stream_art_id, t.position,
 			        s.id AS show_id, s.title AS show_title, s.image AS show_image, u.image AS dj_image,
 			        b.id AS broadcast_id, b.date AS broadcast_date, b.start_minutes, b.duration_minutes,
 			        b.art AS broadcast_art, b.replay_url
@@ -141,7 +143,8 @@ export async function getPlaylistTracks(
 			show_id: row.show_id,
 			show_title: row.show_title,
 			broadcast_id: row.broadcast_id,
-			broadcast_date: row.broadcast_date
+			broadcast_date: row.broadcast_date,
+			stream_art_id: row.stream_art_id ?? null
 		}));
 }
 
