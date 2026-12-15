@@ -45,6 +45,8 @@
 	const displayed = $derived(reversed ? [...tracks].reverse() : tracks);
 	/** Secondary row line: artist by default; ?info=episode swaps it for show/date. */
 	let showEpisode = $state(page.url.searchParams.get('info') === 'episode');
+	/** Full-size cover viewer. */
+	let coverDialog = $state<HTMLDialogElement | null>(null);
 	$effect(() => {
 		showEpisode = page.url.searchParams.get('info') === 'episode';
 	});
@@ -208,7 +210,15 @@
 			{/if}
 		</div>
 		{#if playlist.image}
-			<img class="cover" src={playlist.image} alt="" />
+			<button
+				type="button"
+				class="cover-btn"
+				title="View full size"
+				aria-label="View full cover image"
+				onclick={() => coverDialog?.showModal()}
+			>
+				<img class="cover" src={playlist.image} alt="" />
+			</button>
 		{/if}
 		<h1 class="h-lg">{playlist.title}</h1>
 		{#if playlist.description}
@@ -314,6 +324,22 @@
 			{/each}
 		</ol>
 	{/if}
+
+	{#if playlist.image}
+		<dialog
+			bind:this={coverDialog}
+			class="cover-dialog"
+			aria-label={`${playlist.title} cover`}
+			onclick={(e) => {
+				if (e.target === coverDialog) coverDialog?.close();
+			}}
+		>
+			<img src={playlist.image} alt={playlist.title} />
+			<button type="button" class="cover-close mono" onclick={() => coverDialog?.close()}>
+				Close
+			</button>
+		</dialog>
+	{/if}
 </div>
 
 <style>
@@ -365,13 +391,75 @@
 		color: var(--vr-text);
 	}
 
+	.cover-btn {
+		display: block;
+		width: fit-content;
+		max-width: 22rem;
+		padding: 0;
+		margin: 0 0 1rem;
+		border: 1px solid var(--vr-line);
+		background: none;
+		cursor: zoom-in;
+		line-height: 0;
+	}
+
+	.cover-btn:hover {
+		border-color: var(--vr-text);
+	}
+
 	.cover {
 		display: block;
-		width: 100%;
-		max-width: 48rem;
+		width: auto;
 		height: auto;
+		max-width: 100%;
+		max-height: 14rem;
+	}
+
+	.cover-dialog {
+		position: fixed;
+		inset: 0;
+		margin: auto;
+		width: fit-content;
+		height: fit-content;
+		max-width: none;
+		max-height: none;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		overflow: visible;
+		color: var(--vr-text);
+	}
+
+	.cover-dialog img {
+		display: block;
+		width: auto;
+		height: auto;
+		max-width: min(92vw, 72rem);
+		max-height: 86vh;
 		border: 1px solid var(--vr-line);
-		margin: 0 0 1rem;
+		background: var(--vr-surface);
+	}
+
+	.cover-dialog::backdrop {
+		background: rgb(0 0 0 / 0.82);
+	}
+
+	.cover-close {
+		position: absolute;
+		top: 0.5rem;
+		right: 0.5rem;
+		padding: 0.25rem 0.55rem;
+		border: 1px solid var(--vr-line);
+		background: var(--vr-surface);
+		color: var(--vr-text);
+		font-size: 0.68rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		cursor: pointer;
+	}
+
+	.cover-close:hover {
+		border-color: var(--vr-text);
 	}
 
 	.desc {
@@ -600,6 +688,14 @@
 		.row-main {
 			min-width: 0;
 			flex: 1 1 auto;
+		}
+
+		.cover-btn {
+			max-width: 100%;
+		}
+
+		.cover {
+			max-height: 11rem;
 		}
 	}
 </style>
