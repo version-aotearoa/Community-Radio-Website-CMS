@@ -21,6 +21,7 @@
 		title: string;
 		artist: string;
 		album: string;
+		url: string;
 		tags: string;
 		mark_seconds: number | null;
 		art: string;
@@ -251,7 +252,21 @@
 					</button>
 					<img class="row-art" src={artFor(t)} alt="" loading="lazy" onerror={onArtError} />
 					<span class="row-main">
-						<span class="row-title">{t.title || 'Untitled'}</span>
+						<span class="row-title-line">
+							<span class="row-title">{t.title || 'Untitled'}</span>
+							<a
+								class="bc-link"
+								href={t.url}
+								target="_blank"
+								rel="noopener noreferrer"
+								title={`${t.title || 'Track'} on Bandcamp`}
+								aria-label={`${t.title || 'Track'} on Bandcamp`}
+							>
+								<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+									<path fill="currentColor" d="M0 18.75l7.437-13.5H24l-7.438 13.5H0z" />
+								</svg>
+							</a>
+						</span>
 						{#if t.artist}<span class="row-artist">{t.artist}</span>{/if}
 					</span>
 					<a
@@ -465,8 +480,36 @@
 		flex: 1 1 16rem;
 	}
 
+	.row-title-line {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+
 	.row-title {
+		flex: 0 1 auto;
+		min-width: 0;
 		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.bc-link {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		color: var(--vr-muted);
+		text-decoration: none;
+	}
+
+	.bc-link:hover {
+		color: var(--vr-text);
+	}
+
+	.tracklist li.active .bc-link {
+		color: var(--vr-black);
 	}
 
 	.row-artist {
