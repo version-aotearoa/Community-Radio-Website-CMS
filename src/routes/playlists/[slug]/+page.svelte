@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import Seo from '$lib/components/Seo.svelte';
 	import ArrowChip from '$lib/components/ArrowChip.svelte';
 	import { tagLabel, parseTags } from '$lib/trackTags';
@@ -30,6 +32,13 @@
 
 	const playlist = $derived(data.playlist);
 	const tracks = $derived(data.tracks as Track[]);
+	/** Visible sort: ?order=reverse flips the displayed list (and Play all order). */
+	let reversed = $state(page.url.searchParams.get('order') === 'reverse');
+	// Keep in step with the URL (back/forward across ?order=reverse states).
+	$effect(() => {
+		reversed = page.url.searchParams.get('order') === 'reverse';
+	});
+	const displayed = $derived(reversed ? [...tracks].reverse() : tracks);
 	const trackIds = $derived(new Set(tracks.map((t) => t.id)));
 
 	const playingHere = $derived(
@@ -81,26 +90,35 @@
 		}));
 	}
 
+	function toggleReverse() {
+		reversed = !reversed;
+		const url = new URL(page.url);
+		if (reversed) url.searchParams.set('order', 'reverse');
+		else url.searchParams.delete('order');
+		replaceState(url, {});
+	}
+
 	async function playAll(forceShuffle = false) {
 		if (tracks.length === 0) return;
 		if (playingHere) {
 			requestSetPlaying(false);
 			return;
 		}
-		const order = forceShuffle || playlist.sort === 'random' ? shuffled(tracks) : tracks;
+		const order =
+			forceShuffle || playlist.sort === 'random' ? shuffled(displayed) : [...displayed];
 		startPlayQueue(queueItems(order), order[0].id);
 		await playQueueAt(0);
 	}
 
 	async function playRow(index: number) {
-		const track = tracks[index];
+		const track = displayed[index];
 		if (!track) return;
 		if (currentTrackId() === track.id) {
 			if ($streamPlaying) requestSetPlaying(false);
 			else requestSetPlaying(true);
 			return;
 		}
-		startPlayQueue(queueItems(tracks), track.id);
+		startPlayQueue(queueItems(displayed), track.id);
 		await playQueueAt(index);
 	}
 </script>
@@ -146,13 +164,23 @@
 			<button class="play-btn ghost" onclick={() => playAll(true)} disabled={tracks.length < 2}>
 				Shuffle
 			</button>
+			<button
+				class="play-btn ghost"
+				class:active={reversed}
+				aria-pressed={reversed}
+				title={reversed ? 'Show the default order' : 'Show the list in reverse order'}
+				onclick={toggleReverse}
+				disabled={tracks.length < 2}
+			>
+				{reversed ? '↑ Default order' : '↓ Reverse order'}
+			</button>
 			{#if queuedHere}
 				<span class="queue-note mono">Queue is this playlist</span>
 			{/if}
 		</div>
 
 		<ol class="tracklist">
-			{#each tracks as t, i (t.id)}
+			{#each displayed as t, i (t.id)}
 				{@const active = currentTrackId() === t.id}
 				{@const playing = active && $streamPlaying}
 				<li class:active>
@@ -281,6 +309,11 @@
 	.play-btn.ghost {
 		border-color: var(--vr-line-muted);
 		color: var(--vr-muted);
+	}
+
+	.play-btn.ghost.active {
+		border-color: var(--vr-green);
+		color: var(--vr-green);
 	}
 
 	.play-btn:disabled {
