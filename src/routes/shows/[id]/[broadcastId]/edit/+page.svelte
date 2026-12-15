@@ -16,6 +16,7 @@
 	{show}
 	{broadcast}
 	{tracks}
+	tags={data.tags}
 	replayDuration={data.replayDuration}
 	breadcrumbHref={`/shows/${show.id}`}
 />

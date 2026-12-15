@@ -1,5 +1,6 @@
 import { slugify } from '$lib/slug';
 import { serializeTags } from '$lib/trackTags';
+import { getTrackTags } from '$lib/server/trackTags';
 
 export interface ShowRow {
 	id: string;
@@ -1233,6 +1234,8 @@ export async function replaceTracklist(
 
 	const kept = new Set<string>();
 	const stmts: D1PreparedStatement[] = [];
+	// Only tags that exist in the Studio-managed vocabulary can be saved.
+	const allowedTags = (await getTrackTags(db)).map((tag) => tag.id);
 
 	tracks.forEach((track, i) => {
 		const requestedId = typeof track.id === 'string' ? track.id : '';
@@ -1249,7 +1252,7 @@ export async function replaceTracklist(
 			track.embedId ?? null,
 			track.albumId ?? null,
 			isValidMark(track.markSeconds) ? track.markSeconds : null,
-			serializeTags(track.tags),
+			serializeTags(track.tags, allowedTags),
 			t
 		] as const;
 
