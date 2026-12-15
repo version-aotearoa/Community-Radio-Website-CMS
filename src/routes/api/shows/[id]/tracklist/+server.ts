@@ -8,6 +8,7 @@ import {
 } from '$lib/server/shows';
 import type { TrackInput } from '$lib/server/shows';
 import { isValidMark } from '$lib/trackTime';
+import { serializeTags } from '$lib/trackTags';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, platform }) => {
@@ -44,7 +45,7 @@ export const PUT: RequestHandler = async ({ request, params, locals, platform })
 			album?: string;
 			url?: string;
 			markSeconds?: unknown;
-			localProducer?: unknown;
+			tags?: unknown;
 		}>;
 	};
 	if (!Array.isArray(body.tracks)) {
@@ -57,7 +58,7 @@ export const PUT: RequestHandler = async ({ request, params, locals, platform })
 			album: String(t.album ?? ''),
 			url: String(t.url ?? '').trim() || null,
 			markSeconds: isValidMark(t.markSeconds) ? t.markSeconds : null,
-			localProducer: t.localProducer === true || t.localProducer === 1
+			tags: serializeTags(t.tags)
 		}))
 		.filter((t) => t.title.trim() !== '' || t.url !== null || t.markSeconds !== null);
 

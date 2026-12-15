@@ -1,4 +1,5 @@
 import { slugify } from '$lib/slug';
+import { serializeTags } from '$lib/trackTags';
 
 export interface ShowRow {
 	id: string;
@@ -96,8 +97,8 @@ export interface TrackRow {
 	duration_seconds: number | null;
 	/** Cue marker: seconds from the start of this broadcast's recording. */
 	mark_seconds: number | null;
-	/** 1 when the track is by a local (Aotearoa/NZ) producer (migrations/0039). */
-	local_producer: number;
+	/** Comma-separated tag ids (migrations/0040) — see src/lib/trackTags.ts. */
+	tags: string;
 	/** Bandcamp numeric ids (cached from the search API) so re-resolve skips search. */
 	bandcamp_band_id: number | null;
 	bandcamp_tralbum_id: number | null;
@@ -116,8 +117,8 @@ export interface TrackInput {
 	albumId?: string | null;
 	/** Cue marker: seconds from the start of the broadcast's recording. */
 	markSeconds?: number | null;
-	/** Local (Aotearoa/NZ) producer flag. */
-	localProducer?: boolean | null;
+	/** Tag ids (e.g. ['local']) or an already-serialized list — canonicalized on save. */
+	tags?: string | string[] | null;
 }
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -658,7 +659,7 @@ export async function getEpisodeTrackMatches(
 			 JOIN show s ON s.id = b.show_id
 			 WHERE s.active = 1 AND b.cancelled = 0 AND b.date <= ?
 			   ${hasQuery ? 'AND (t.title LIKE ? OR t.artist LIKE ?)' : ''}
-			   ${localOnly ? 'AND t.local_producer = 1' : ''}
+			   ${localOnly ? `AND (',' || t.tags || ',') LIKE '%,local,%'` : ''}
 			 ORDER BY b.date DESC, t.position`
 		)
 		.bind(...(hasQuery ? [todayStr(), like, like] : [todayStr()]))
@@ -691,7 +692,7 @@ export async function getTrackSearchSuggestions(
 	{ localOnly = false }: { localOnly?: boolean } = {}
 ): Promise<TrackSearchSuggestions> {
 	const like = `%${query}%`;
-	const local = localOnly ? 'AND t.local_producer = 1' : '';
+	const local = localOnly ? `AND (',' || t.tags || ',') LIKE '%,local,%'` : '';
 	const [artists, tracks] = await Promise.all([
 		db
 			.prepare(
@@ -1248,7 +1249,7 @@ export async function replaceTracklist(
 			track.embedId ?? null,
 			track.albumId ?? null,
 			isValidMark(track.markSeconds) ? track.markSeconds : null,
-			track.localProducer ? 1 : 0,
+			serializeTags(track.tags),
 			t
 		] as const;
 
@@ -1257,7 +1258,7 @@ export async function replaceTracklist(
 				db
 					.prepare(
 						`UPDATE track SET position = ?, title = ?, artist = ?, album = ?, url = ?,
-						   embed_id = ?, album_id = ?, mark_seconds = ?, local_producer = ?, updated_at = ?
+						   embed_id = ?, album_id = ?, mark_seconds = ?, tags = ?, updated_at = ?
 						 WHERE id = ?`
 					)
 					.bind(...values, id)
@@ -1266,7 +1267,7 @@ export async function replaceTracklist(
 			stmts.push(
 				db
 					.prepare(
-						`INSERT INTO track (id, show_id, broadcast_id, position, title, artist, album, url, embed_id, album_id, duration_seconds, mark_seconds, local_producer, created_at, updated_at)
+						`INSERT INTO track (id, show_id, broadcast_id, position, title, artist, album, url, embed_id, album_id, duration_seconds, mark_seconds, tags, created_at, updated_at)
 						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`
 					)
 					.bind(

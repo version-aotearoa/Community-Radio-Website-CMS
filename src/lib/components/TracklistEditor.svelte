@@ -8,6 +8,7 @@
 	import EpisodeWaveform from '$lib/components/EpisodeWaveform.svelte';
 	import { parseTracksCsv, toTracksCsv, tracklistCsvFilename } from '$lib/csv';
 	import { formatTrackTime, parseTrackTime } from '$lib/trackTime';
+	import { parseTags, serializeTags, TRACK_TAGS } from '$lib/trackTags';
 	import {
 		clearPlayQueue,
 		playback,
@@ -215,7 +216,7 @@
 			title: t.title,
 			artist: t.artist,
 			album: t.album,
-			local: t.local_producer ? '1' : '0',
+			tags: parseTags(t.tags),
 			url: t.url ?? ''
 		}))
 	);
@@ -248,7 +249,7 @@
 				title: String(r.title ?? ''),
 				artist: String(r.artist ?? ''),
 				album: String(r.album ?? ''),
-				local_producer: String(r.local ?? '0') === '1' ? 1 : 0,
+				tags: serializeTags(r.tags),
 				url: String(r.url ?? '')
 			};
 		});
@@ -265,7 +266,7 @@
 				saved.title !== current.title ||
 				saved.artist !== current.artist ||
 				saved.album !== current.album ||
-				(saved.local_producer ? 1 : 0) !== (current.local_producer ? 1 : 0) ||
+				(saved.tags ?? '') !== (current.tags ?? '') ||
 				(saved.url ?? '') !== (current.url ?? '') ||
 				(saved.mark_seconds ?? null) !== (current.mark_seconds ?? null)
 			) {
@@ -297,14 +298,11 @@
 		{ id: 'artist', header: 'Artist', width: 220, editor: 'text' },
 		{ id: 'album', header: 'Album/Label', width: 220, editor: 'text' },
 		{
-			id: 'local',
-			header: 'Local',
-			width: 96,
-			editor: 'richselect',
-			options: [
-				{ id: '0', label: '—' },
-				{ id: '1', label: 'Local' }
-			]
+			id: 'tags',
+			header: 'Tags',
+			width: 140,
+			editor: 'multiselect',
+			options: TRACK_TAGS.map((tag) => ({ id: tag.id, label: tag.label }))
 		},
 		{ id: 'url', header: 'Link', width: 240, editor: 'text' }
 	];
@@ -365,7 +363,7 @@
 				title: '',
 				artist: '',
 				album: '',
-				local: '0',
+				tags: [],
 				url: ''
 			},
 			after: anchorId,
@@ -449,7 +447,7 @@
 					title: row.title,
 					artist: row.artist,
 					album: '',
-					local: '0',
+					tags: [],
 					url: row.url ?? ''
 				},
 				after: null
@@ -659,7 +657,7 @@
 						title: t.title,
 						artist: t.artist,
 						album: t.album,
-						local: t.local ? '1' : '0',
+						tags: t.tags ?? [],
 						url: t.url ?? ''
 					},
 					after: null
@@ -704,7 +702,7 @@
 				title: t.title,
 				artist: t.artist,
 				album: t.album,
-				local: t.local_producer === 1,
+				tags: parseTags(t.tags),
 				url: t.url
 			}));
 		if (rows.length === 0) {
@@ -911,7 +909,7 @@
 				album: t.album,
 				url: t.url ?? '',
 				markSeconds: t.mark_seconds,
-				localProducer: t.local_producer === 1
+				tags: parseTags(t.tags)
 			}))
 			// Keep time-only rows: a cue can be placed before the title is filled in.
 			.filter((t) => t.title.trim() !== '' || t.url.trim() !== '' || t.markSeconds !== null);
