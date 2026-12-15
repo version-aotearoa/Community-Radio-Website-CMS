@@ -21,6 +21,7 @@
 		title: string;
 		artist: string;
 		album: string;
+		url: string;
 		tags: string;
 		mark_seconds: number | null;
 		art: string;
@@ -249,9 +250,26 @@
 							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" /></svg>
 						{/if}
 					</button>
-					<img class="row-art" src={artFor(t)} alt="" loading="lazy" onerror={onArtError} />
+					<a
+						class="row-art-link"
+						href={t.url}
+						target="_blank"
+						rel="noopener noreferrer"
+						title={`${t.title || 'Track'} on Bandcamp`}
+						aria-label={`${t.title || 'Track'} on Bandcamp`}
+					>
+						<img class="row-art" src={artFor(t)} alt="" loading="lazy" onerror={onArtError} />
+					</a>
 					<span class="row-main">
-						<span class="row-title">{t.title || 'Untitled'}</span>
+						<a
+							class="row-title"
+							href={t.url}
+							target="_blank"
+							rel="noopener noreferrer"
+							title={`${t.title || 'Track'} on Bandcamp`}
+						>
+							{t.title || 'Untitled'}
+						</a>
 						{#if t.artist}<span class="row-artist">{t.artist}</span>{/if}
 					</span>
 					<a
@@ -448,13 +466,23 @@
 		height: 12px;
 	}
 
-	.row-art {
+	.row-art-link {
 		flex: 0 0 auto;
+		display: block;
+		line-height: 0;
+	}
+
+	.row-art {
+		display: block;
 		width: 36px;
 		height: 36px;
 		object-fit: cover;
 		border: 1px solid var(--vr-line-muted);
 		background: var(--vr-surface-high);
+	}
+
+	.row-art-link:hover .row-art {
+		border-color: var(--vr-text);
 	}
 
 	.row-main {
@@ -466,7 +494,21 @@
 	}
 
 	.row-title {
+		min-width: 0;
 		font-weight: 600;
+		color: inherit;
+		text-decoration: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.row-title:hover {
+		text-decoration: underline;
+	}
+
+	.tracklist li.active .row-art-link .row-art {
+		border-color: var(--vr-black);
 	}
 
 	.row-artist {
@@ -510,12 +552,6 @@
 		.row-main {
 			min-width: 0;
 			flex: 1 1 auto;
-		}
-
-		.row-title {
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
 		}
 
 		.row-artist {
