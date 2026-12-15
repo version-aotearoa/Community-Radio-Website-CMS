@@ -236,6 +236,7 @@
 			</button>
 			<nav class="site-nav" aria-label="Primary">
 				<a href="/shows" class:active={path.startsWith('/shows')}>Shows</a>
+				<a href="/playlists" class:active={path.startsWith('/playlists')}>Playlists</a>
 				<a href="/schedule" class:active={path.startsWith('/schedule')}>Schedule</a>
 				<a href="/chat" class:active={path.startsWith('/chat')}>Chat</a>
 				<a href="/news" class:active={path.startsWith('/news')}>News</a>
@@ -281,6 +282,7 @@
 			<div class="mobile-menu" transition:slide={{ duration: 220 }}>
 				<nav aria-label="Mobile">
 					<a href="/shows" onclick={closeMenu}>Shows</a>
+					<a href="/playlists" onclick={closeMenu}>Playlists</a>
 					<a href="/schedule" onclick={closeMenu}>Schedule</a>
 					<a href="/chat" onclick={closeMenu}>Chat</a>
 					<a href="/news" onclick={closeMenu}>News</a>

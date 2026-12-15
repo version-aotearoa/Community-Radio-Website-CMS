@@ -131,6 +131,11 @@ export interface QueueItem {
 	title: string;
 	artist: string | null;
 	art: string | null;
+	/** Episode context (playlist rows) — powers the player's "View episode" link. */
+	show?: { id: string; title: string } | null;
+	href?: string | null;
+	broadcastId?: string | null;
+	date?: string | null;
 }
 
 interface ResolvedQueueItem {
@@ -210,7 +215,11 @@ export async function playQueueAt(index: number): Promise<void> {
 		title: resolved.title || item.title || 'Bandcamp',
 		artist: resolved.artist || item.artist || null,
 		art: resolved.art || item.art || null,
-		trackId: item.trackId
+		trackId: item.trackId,
+		show: item.show ?? null,
+		href: item.href ?? null,
+		broadcastId: item.broadcastId ?? null,
+		date: item.date ?? null
 	});
 	prefetchQueueNext();
 }

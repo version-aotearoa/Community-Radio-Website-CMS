@@ -6,6 +6,7 @@
 	import RichTextEditor from '$lib/components/RichTextEditor.svelte';
 	import ListenerStats from '$lib/components/ListenerStats.svelte';
 	import TrackTagsAdmin from '$lib/components/TrackTagsAdmin.svelte';
+	import PlaylistsAdmin from '$lib/components/PlaylistsAdmin.svelte';
 	import { episodeRoomKey, isChatRoom, parseEpisodeRoomKey } from '$lib/chat';
 	import { formatTrackTime } from '$lib/trackTime';
 	import { EVENT_TYPES } from '$lib/eventTypes';
@@ -176,7 +177,7 @@
 	let purgeName = $state('');
 	let adminError = $state('');
 
-	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners', 'tags'] as const;
+	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners', 'tags', 'playlists'] as const;
 	type StudioTab = (typeof STUDIO_TABS)[number];
 
 	const requestedTab = page.url.searchParams.get('tab');
@@ -959,6 +960,13 @@
 	</button>
 	<button class="tab" class:active={activeTab === 'tags'} onclick={() => selectTab('tags')}>
 		Tags
+	</button>
+	<button
+		class="tab"
+		class:active={activeTab === 'playlists'}
+		onclick={() => selectTab('playlists')}
+	>
+		Playlists
 	</button>
 </div>
 
@@ -1817,6 +1825,12 @@
 {#if isAdmin && activeTab === 'tags'}
 	<section>
 		<TrackTagsAdmin />
+	</section>
+{/if}
+
+{#if isAdmin && activeTab === 'playlists'}
+	<section>
+		<PlaylistsAdmin />
 	</section>
 {/if}
 </div>
