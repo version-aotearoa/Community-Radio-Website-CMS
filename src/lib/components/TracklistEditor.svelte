@@ -8,7 +8,7 @@
 	import EpisodeWaveform from '$lib/components/EpisodeWaveform.svelte';
 	import { parseTracksCsv, toTracksCsv, tracklistCsvFilename } from '$lib/csv';
 	import { formatTrackTime, parseTrackTime } from '$lib/trackTime';
-	import { parseTags, serializeTags, TRACK_TAGS } from '$lib/trackTags';
+	import { parseTags, serializeTags, type TrackTag } from '$lib/trackTags';
 	import {
 		clearPlayQueue,
 		playback,
@@ -27,12 +27,15 @@
 		show,
 		broadcast,
 		tracks: initialTracks,
+		tags = [],
 		replayDuration = null,
 		breadcrumbHref = '/studio'
 	}: {
 		show: ShowRow;
 		broadcast: BroadcastRow;
 		tracks: TrackRow[];
+		/** Studio-managed tag vocabulary (Studio → Tags). */
+		tags?: TrackTag[];
 		/** Container-parsed replay length, so the waveform seeks before playback. */
 		replayDuration?: number | null;
 		breadcrumbHref?: string;
@@ -291,7 +294,7 @@
 		return () => window.removeEventListener('beforeunload', handler);
 	});
 
-	const columns = [
+	const columns = $derived([
 		{ id: 'position', header: '#', width: 54 },
 		{ id: 'mark', header: 'Time', width: 90, editor: 'text' },
 		{ id: 'title', header: 'Title', width: 260, editor: 'text' },
@@ -302,10 +305,10 @@
 			header: 'Tags',
 			width: 140,
 			editor: 'multiselect',
-			options: TRACK_TAGS.map((tag) => ({ id: tag.id, label: tag.label }))
+			options: tags.map((tag) => ({ id: tag.id, label: tag.label }))
 		},
 		{ id: 'url', header: 'Link', width: 240, editor: 'text' }
-	];
+	]);
 
 	function handleInit(api: any) {
 		gridApi = api;

@@ -1,5 +1,6 @@
 import { slugify } from '$lib/slug';
 import { serializeTags } from '$lib/trackTags';
+import { getTrackTags } from '$lib/server/trackTags';
 
 export interface ShowRow {
 	id: string;
@@ -647,10 +648,14 @@ export interface EpisodeMatchSummary {
 export async function getEpisodeTrackMatches(
 	db: D1Database,
 	query: string,
-	{ localOnly = false }: { localOnly?: boolean } = {}
+	{ tags = [] }: { tags?: string[] } = {}
 ): Promise<Record<string, EpisodeMatchSummary>> {
 	const like = `%${query}%`;
 	const hasQuery = query.trim().length > 0;
+	const tagClause =
+		tags.length > 0
+			? `AND (${tags.map(() => `(',' || t.tags || ',') LIKE ?`).join(' OR ')})`
+			: '';
 	const { results } = await db
 		.prepare(
 			`SELECT t.broadcast_id, t.title, t.artist
@@ -659,10 +664,13 @@ export async function getEpisodeTrackMatches(
 			 JOIN show s ON s.id = b.show_id
 			 WHERE s.active = 1 AND b.cancelled = 0 AND b.date <= ?
 			   ${hasQuery ? 'AND (t.title LIKE ? OR t.artist LIKE ?)' : ''}
-			   ${localOnly ? `AND (',' || t.tags || ',') LIKE '%,local,%'` : ''}
+			   ${tagClause}
 			 ORDER BY b.date DESC, t.position`
 		)
-		.bind(...(hasQuery ? [todayStr(), like, like] : [todayStr()]))
+		.bind(
+			...(hasQuery ? [todayStr(), like, like] : [todayStr()]),
+			...tags.map((tag) => `%,${tag},%`)
+		)
 		.all();
 
 	const matches: Record<string, EpisodeMatchSummary> = {};
@@ -689,10 +697,14 @@ export interface TrackSearchSuggestions {
 export async function getTrackSearchSuggestions(
 	db: D1Database,
 	query: string,
-	{ localOnly = false }: { localOnly?: boolean } = {}
+	{ tags = [] }: { tags?: string[] } = {}
 ): Promise<TrackSearchSuggestions> {
 	const like = `%${query}%`;
-	const local = localOnly ? `AND (',' || t.tags || ',') LIKE '%,local,%'` : '';
+	const local =
+		tags.length > 0
+			? `AND (${tags.map(() => `(',' || t.tags || ',') LIKE ?`).join(' OR ')})`
+			: '';
+	const tagBinds = tags.map((tag) => `%,${tag},%`);
 	const [artists, tracks] = await Promise.all([
 		db
 			.prepare(
@@ -706,7 +718,7 @@ export async function getTrackSearchSuggestions(
 				 ORDER BY count DESC, name ASC
 				 LIMIT 6`
 			)
-			.bind(todayStr(), like)
+			.bind(todayStr(), like, ...tagBinds)
 			.all(),
 		db
 			.prepare(
@@ -719,7 +731,7 @@ export async function getTrackSearchSuggestions(
 				 ORDER BY b.date DESC, t.position
 				 LIMIT 8`
 			)
-			.bind(todayStr(), like, like)
+			.bind(todayStr(), like, like, ...tagBinds)
 			.all()
 	]);
 
@@ -1233,6 +1245,8 @@ export async function replaceTracklist(
 
 	const kept = new Set<string>();
 	const stmts: D1PreparedStatement[] = [];
+	// Only tags that exist in the Studio-managed vocabulary can be saved.
+	const allowedTags = (await getTrackTags(db)).map((tag) => tag.id);
 
 	tracks.forEach((track, i) => {
 		const requestedId = typeof track.id === 'string' ? track.id : '';
@@ -1249,7 +1263,7 @@ export async function replaceTracklist(
 			track.embedId ?? null,
 			track.albumId ?? null,
 			isValidMark(track.markSeconds) ? track.markSeconds : null,
-			serializeTags(track.tags),
+			serializeTags(track.tags, allowedTags),
 			t
 		] as const;
 

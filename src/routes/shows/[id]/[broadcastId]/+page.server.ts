@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { episodeRoomKey } from '$lib/chat';
 import { fetchChatHistory } from '$lib/server/chatHistory';
 import { getReplayDuration } from '$lib/server/replayDuration';
+import { getTrackTagMap } from '$lib/server/trackTags';
 import {
 	broadcastEnded,
 	getBroadcasts,
@@ -72,6 +73,8 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		show,
 		broadcast,
 		tracks,
+		/** id → label for the tag chips on track rows. */
+		tagLabels: await getTrackTagMap(db),
 		/** Up to four other ended episodes of this show, newest first. */
 		recent,
 		savedCues,

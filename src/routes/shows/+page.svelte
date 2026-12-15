@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import Seo from '$lib/components/Seo.svelte';
+	import TagPicker from '$lib/components/TagPicker.svelte';
 	import { EVENT_TYPES, eventTypeLabel } from '$lib/eventTypes';
 	import { fetchReplayLengths, replayMinutes } from '$lib/replayLengths';
 
@@ -106,7 +107,7 @@
 	type Suggestion = { kind: 'artist' | 'track'; value: string; sub: string };
 
 	let searchInput = $state('');
-	let localOnly = $state(false);
+	let selectedTags = $state<string[]>(untrack(() => [...(data.selectedTags ?? [])]));
 	let suggestions = $state<{
 		artists: Array<{ name: string; count: number }>;
 		tracks: Array<{ title: string; artist: string }>;
@@ -133,20 +134,21 @@
 	// Keep the field in step with the URL (back/forward, cleared search).
 	$effect(() => {
 		searchInput = data.q ?? '';
-		localOnly = data.local ?? false;
+		selectedTags = data.selectedTags ?? [];
 	});
 
-	function applySearch(value: string, local: boolean = localOnly) {
+	function applySearch(value: string, tags: string[] = selectedTags) {
 		const params = new URLSearchParams();
 		params.set('view', 'episodes');
 		const q = value.trim();
 		if (q) params.set('q', q);
-		if (local) params.set('local', '1');
+		if (tags.length > 0) params.set('tags', tags.join(','));
 		void goto(`/shows?${params}`, { replaceState: true, noScroll: true, keepFocus: true });
 	}
 
-	function onLocalToggle() {
-		applySearch(searchInput);
+	function onTagsChange(next: string[]) {
+		selectedTags = next;
+		applySearch(searchInput, next);
 		if (searchInput.trim().length >= 2) void loadSuggestions();
 	}
 
@@ -168,8 +170,11 @@
 		suggestController?.abort();
 		suggestController = new AbortController();
 		try {
+			const tagsParam = selectedTags.length
+				? `&tags=${encodeURIComponent(selectedTags.join(','))}`
+				: '';
 			const res = await fetch(
-				`/api/search/suggest?q=${encodeURIComponent(q)}&local=${localOnly ? '1' : '0'}`,
+				`/api/search/suggest?q=${encodeURIComponent(q)}${tagsParam}`,
 				{
 					signal: suggestController.signal
 				}
@@ -392,15 +397,8 @@
 					</select>
 				</div>
 				<div class="sort-control">
-					<label class="local-toggle mono" for="episode-local">
-						<input
-							id="episode-local"
-							type="checkbox"
-							bind:checked={localOnly}
-							onchange={onLocalToggle}
-						/>
-						Local
-					</label>
+					<span class="sort-label mono">Tags</span>
+					<TagPicker tags={data.tags} selected={selectedTags} onchange={onTagsChange} />
 				</div>
 			</div>
 			<span class="empty mono">
@@ -610,25 +608,6 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
-	}
-
-	.local-toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		color: var(--vr-muted);
-		font-size: 0.72rem;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		cursor: pointer;
-		user-select: none;
-	}
-
-	.local-toggle input {
-		accent-color: var(--vr-green);
-		width: 14px;
-		height: 14px;
-		cursor: pointer;
 	}
 
 	.sort-select {

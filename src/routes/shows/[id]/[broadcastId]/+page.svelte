@@ -1030,7 +1030,7 @@
 							<span class="album">{t.album}</span>
 						{/if}
 						{#each parseTags(t.tags) as tag (tag)}
-							<span class="tag-chip mono">{tagLabel(tag)}</span>
+							<span class="tag-chip mono">{tagLabel(tag, data.tagLabels)}</span>
 						{/each}
 						{#if trackError[t.id]}
 							<span class="track-err" title={trackError[t.id]}>{trackError[t.id]}</span>
@@ -1068,7 +1068,7 @@
 							<span class="album">{t.album}</span>
 						{/if}
 						{#each parseTags(t.tags) as tag (tag)}
-							<span class="tag-chip mono">{tagLabel(tag)}</span>
+							<span class="tag-chip mono">{tagLabel(tag, data.tagLabels)}</span>
 						{/each}
 						{#if t.url}
 							<a class="url-fallback" href={t.url} target="_blank" rel="noopener noreferrer" title={t.url}>

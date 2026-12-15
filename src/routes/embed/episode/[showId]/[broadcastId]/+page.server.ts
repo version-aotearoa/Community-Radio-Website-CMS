@@ -2,7 +2,8 @@ import { error } from '@sveltejs/kit';
 import { getBroadcast, getShow, getTracklist } from '$lib/server/shows';
 import { episodeArtOrDefault, proxiedMediaUrl } from '$lib/azuracast';
 import { isBandcampPageUrl } from '$lib/bandcamp';
-import { parseTags } from '$lib/trackTags';
+import { parseTags, tagLabel } from '$lib/trackTags';
+import { getTrackTagMap } from '$lib/server/trackTags';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -31,6 +32,8 @@ export const load: PageServerLoad = async ({ params, platform, setHeaders }) => 
 		'content-security-policy': 'frame-ancestors *'
 	});
 
+	const tagLabels = await getTrackTagMap(db);
+
 	// Only marks are useful in an embed: each one is a seek target.
 	const tracks = (await getTracklist(db, broadcast.id))
 		.filter((track) => track.mark_seconds !== null)
@@ -40,7 +43,7 @@ export const load: PageServerLoad = async ({ params, platform, setHeaders }) => 
 			artist: track.artist,
 			markSeconds: track.mark_seconds as number,
 			bandcampUrl: isBandcampPageUrl(track.url ?? '') ? track.url : null,
-			tags: parseTags(track.tags)
+			tags: parseTags(track.tags).map((id) => ({ id, label: tagLabel(id, tagLabels) }))
 		}))
 		.sort((a, b) => a.markSeconds - b.markSeconds);
 

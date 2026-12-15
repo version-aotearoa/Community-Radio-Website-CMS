@@ -1,0 +1,444 @@
+<script lang="ts">
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import Seo from '$lib/components/Seo.svelte';
+	import ArrowChip from '$lib/components/ArrowChip.svelte';
+	import { tagLabel, parseTags } from '$lib/trackTags';
+	import {
+		playback,
+		playQueue,
+		playQueueAt,
+		requestSetPlaying,
+		startPlayQueue,
+		streamPlaying,
+		type QueueItem
+	} from '$lib/stores/player';
+
+	interface Track {
+		id: string;
+		title: string;
+		artist: string;
+		album: string;
+		tags: string;
+		mark_seconds: number | null;
+		art: string;
+		show_id: string;
+		show_title: string;
+		broadcast_id: string;
+		broadcast_date: string;
+		created_at: number;
+	}
+
+	let { data } = $props();
+
+	const playlist = $derived(data.playlist);
+	const tracks = $derived(data.tracks as Track[]);
+	/** Visible sort: ?order=reverse flips the displayed list (and Play all order). */
+	let reversed = $state(page.url.searchParams.get('order') === 'reverse');
+	// Keep in step with the URL (back/forward across ?order=reverse states).
+	$effect(() => {
+		reversed = page.url.searchParams.get('order') === 'reverse';
+	});
+	const displayed = $derived(reversed ? [...tracks].reverse() : tracks);
+	const trackIds = $derived(new Set(tracks.map((t) => t.id)));
+
+	const playingHere = $derived(
+		$streamPlaying &&
+			$playback.kind === 'media' &&
+			$playback.trackId != null &&
+			trackIds.has($playback.trackId)
+	);
+	const queuedHere = $derived(
+		$playQueue.length > 0 && $playQueue.some((item) => trackIds.has(item.trackId))
+	);
+	/** Date-added sorts show when each track was added, so the order reads clearly. */
+	const showAdded = $derived(playlist.sort === 'newest' || playlist.sort === 'oldest');
+
+	function currentTrackId(): string | null {
+		return $playback.kind === 'media' ? ($playback.trackId ?? null) : null;
+	}
+
+	function fmtAdded(sec: number): string {
+		return new Intl.DateTimeFormat('en-NZ', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
+			.format(new Date(sec * 1000))
+			.replace(/\s/g, ' ');
+	}
+
+	function fmtDate(dateStr: string): string {
+		return new Intl.DateTimeFormat('en-NZ', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		})
+			.format(new Date(`${dateStr}T00:00:00Z`))
+			.replace(/\s/g, ' ');
+	}
+
+	function shuffled<T>(items: T[]): T[] {
+		const out = [...items];
+		const rand = new Uint32Array(1);
+		for (let i = out.length - 1; i > 0; i--) {
+			crypto.getRandomValues(rand);
+			const j = rand[0] % (i + 1);
+			[out[i], out[j]] = [out[j], out[i]];
+		}
+		return out;
+	}
+
+	function queueItems(order: Track[]): QueueItem[] {
+		return order.map((t) => ({
+			trackId: t.id,
+			title: t.title,
+			artist: t.artist || null,
+			art: t.art ?? null,
+			show: { id: t.show_id, title: t.show_title },
+			href: `/shows/${t.show_id}/${t.broadcast_id}`,
+			broadcastId: t.broadcast_id,
+			date: t.broadcast_date
+		}));
+	}
+
+	function toggleReverse() {
+		reversed = !reversed;
+		const url = new URL(page.url);
+		if (reversed) url.searchParams.set('order', 'reverse');
+		else url.searchParams.delete('order');
+		replaceState(url, {});
+	}
+
+	async function playAll(forceShuffle = false) {
+		if (tracks.length === 0) return;
+		if (playingHere) {
+			requestSetPlaying(false);
+			return;
+		}
+		const order =
+			forceShuffle || playlist.sort === 'random' ? shuffled(displayed) : [...displayed];
+		startPlayQueue(queueItems(order), order[0].id);
+		await playQueueAt(0);
+	}
+
+	async function playRow(index: number) {
+		const track = displayed[index];
+		if (!track) return;
+		if (currentTrackId() === track.id) {
+			if ($streamPlaying) requestSetPlaying(false);
+			else requestSetPlaying(true);
+			return;
+		}
+		startPlayQueue(queueItems(displayed), track.id);
+		await playQueueAt(index);
+	}
+</script>
+
+<svelte:head>
+	<title>{playlist.title} — Playlists — Version Radio</title>
+</svelte:head>
+
+<Seo
+	title={`${playlist.title} — Playlists — Version Radio`}
+	description={playlist.description || 'A playlist from the Version Radio archive.'}
+	url={`/playlists/${playlist.id}`}
+/>
+
+<div class="page">
+	<header class="head">
+		<p class="back mono"><a href="/playlists"><ArrowChip dir="left" /> Playlists</a></p>
+		<h1 class="h-lg">{playlist.title}</h1>
+		{#if playlist.description}
+			<p class="desc">{playlist.description}</p>
+		{/if}
+		<div class="meta">
+			{#each playlist.tags as tag (tag)}
+				<span class="tag-chip mono">{tagLabel(tag, data.tagLabels)}</span>
+			{/each}
+			<span class="count mono">{tracks.length} track{tracks.length === 1 ? '' : 's'}</span>
+		</div>
+	</header>
+
+	{#if tracks.length === 0}
+		<p class="empty mono">No playable tracks tagged yet.</p>
+	{:else}
+		<div class="actions">
+			<button class="play-btn" onclick={() => playAll(false)}>
+				{#if playingHere}
+					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0zM15 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0z" fill="currentColor" /></svg>
+					Pause
+				{:else}
+					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" /></svg>
+					Play all
+				{/if}
+			</button>
+			<button class="play-btn ghost" onclick={() => playAll(true)} disabled={tracks.length < 2}>
+				Shuffle
+			</button>
+			<button
+				class="play-btn ghost"
+				class:active={reversed}
+				aria-pressed={reversed}
+				title={reversed ? 'Show the default order' : 'Show the list in reverse order'}
+				onclick={toggleReverse}
+				disabled={tracks.length < 2}
+			>
+				{reversed ? '↑ Default order' : '↓ Reverse order'}
+			</button>
+			{#if queuedHere}
+				<span class="queue-note mono">Queue is this playlist</span>
+			{/if}
+		</div>
+
+		<ol class="tracklist">
+			{#each displayed as t, i (t.id)}
+				{@const active = currentTrackId() === t.id}
+				{@const playing = active && $streamPlaying}
+				<li class:active>
+					<span class="num mono">{i + 1}</span>
+					<button
+						class="row-play"
+						onclick={() => playRow(i)}
+						aria-label={`${playing ? 'Pause' : 'Play'} ${t.title || `track ${i + 1}`}`}
+					>
+						{#if playing}
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0zM15 5.2a1 1 0 0 1 2 0v13.6a1 1 0 0 1-2 0z" fill="currentColor" /></svg>
+						{:else}
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.53.85l10.6-6.6a1 1 0 0 0 0-1.7L9.53 4.55A1 1 0 0 0 8 5.4z" fill="currentColor" /></svg>
+						{/if}
+					</button>
+					<span class="row-main">
+						<span class="row-title">{t.title || 'Untitled'}</span>
+						{#if t.artist}<span class="row-artist">{t.artist}</span>{/if}
+					</span>
+					<span class="row-tags">
+						{#each parseTags(t.tags) as tag (tag)}
+							<span class="tag-chip mono">{tagLabel(tag, data.tagLabels)}</span>
+						{/each}
+					</span>
+					<a
+						class="row-episode mono"
+						href={`/shows/${t.show_id}/${t.broadcast_id}${t.mark_seconds !== null ? `?t=${t.mark_seconds}` : ''}`}
+					>
+						{t.show_title} · {fmtDate(t.broadcast_date)}
+					</a>
+					{#if showAdded}
+						<span class="row-added mono">Added {fmtAdded(t.created_at)}</span>
+					{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</div>
+
+<style>
+	.page {
+		padding: var(--vr-pad);
+		max-width: 60rem;
+	}
+
+	.head {
+		margin-bottom: 1.25rem;
+	}
+
+	.back {
+		margin: 0 0 0.6rem;
+		font-size: 0.72rem;
+	}
+
+	.back a {
+		color: var(--vr-muted);
+		text-decoration: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	.back a:hover {
+		color: var(--vr-text);
+	}
+
+	.desc {
+		margin: 0.5rem 0 0;
+		color: var(--vr-muted);
+		line-height: 1.5;
+		max-width: 60ch;
+	}
+
+	.meta {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		margin-top: 0.75rem;
+	}
+
+	.count {
+		font-size: 0.68rem;
+		color: var(--vr-faint);
+	}
+
+	.tag-chip {
+		border: 1px solid var(--vr-green);
+		color: var(--vr-green);
+		padding: 0 0.35rem;
+		font-size: 0.6rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+
+	.empty {
+		color: var(--vr-faint);
+	}
+
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		margin-bottom: 1rem;
+		flex-wrap: wrap;
+	}
+
+	.play-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		border: 1px solid var(--vr-text);
+		background: transparent;
+		color: var(--vr-text);
+		font-family: var(--vr-font-mono);
+		font-size: 0.75rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		padding: 0.45rem 0.95rem;
+		cursor: pointer;
+	}
+
+	.play-btn:hover:not(:disabled) {
+		background: var(--vr-text);
+		color: var(--vr-black);
+	}
+
+	.play-btn.ghost {
+		border-color: var(--vr-line-muted);
+		color: var(--vr-muted);
+	}
+
+	.play-btn.ghost.active {
+		border-color: var(--vr-green);
+		color: var(--vr-green);
+	}
+
+	.play-btn:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	.queue-note {
+		font-size: 0.62rem;
+		color: var(--vr-faint);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+
+	.tracklist {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.tracklist li {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.45rem 0.3rem;
+		border-bottom: 1px solid var(--vr-line-muted);
+		font-size: 0.92rem;
+		flex-wrap: wrap;
+	}
+
+	.tracklist li.active {
+		background: var(--vr-text);
+		color: var(--vr-black);
+	}
+
+	.tracklist li.active .num,
+	.tracklist li.active .row-artist,
+	.tracklist li.active .row-episode,
+	.tracklist li.active .row-added,
+	.tracklist li.active .tag-chip {
+		color: var(--vr-black);
+		border-color: var(--vr-black);
+	}
+
+	.num {
+		flex: 0 0 auto;
+		width: 1.6rem;
+		color: var(--vr-faint);
+		font-size: 0.72rem;
+		text-align: right;
+	}
+
+	.row-play {
+		flex: 0 0 auto;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.9rem;
+		height: 1.9rem;
+		border: 1px solid currentColor;
+		border-radius: 50%;
+		background: none;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.row-play svg {
+		width: 12px;
+		height: 12px;
+	}
+
+	.row-main {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		min-width: 10rem;
+		flex: 1 1 16rem;
+	}
+
+	.row-title {
+		font-weight: 600;
+	}
+
+	.row-artist {
+		font-size: 0.76rem;
+		color: var(--vr-muted);
+	}
+
+	.row-tags {
+		display: inline-flex;
+		gap: 0.3rem;
+		flex-wrap: wrap;
+	}
+
+	.row-episode {
+		font-size: 0.7rem;
+		color: var(--vr-muted);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.row-episode:hover {
+		text-decoration: underline;
+	}
+
+	.row-added {
+		font-size: 0.64rem;
+		color: var(--vr-faint);
+		white-space: nowrap;
+	}
+</style>
