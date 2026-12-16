@@ -152,19 +152,33 @@ export const queueIndex = writable<number>(-1);
 /** Resolved stream URLs, kept for the session so transitions are instant. */
 const resolvedQueue = new Map<string, ResolvedQueueItem>();
 
-async function resolveQueueItem(item: QueueItem): Promise<ResolvedQueueItem | null> {
+interface ResolveResult {
+	resolved: ResolvedQueueItem | null;
+	error: string | null;
+}
+
+async function resolveQueueItem(item: QueueItem): Promise<ResolveResult> {
 	const cached = resolvedQueue.get(item.trackId);
-	if (cached) return cached;
+	if (cached) return { resolved: cached, error: null };
 	try {
 		const res = await fetch(`/api/tracks/${item.trackId}/stream`);
-		if (!res.ok) return null;
+		if (!res.ok) {
+			let error: string | null = null;
+			try {
+				const body = (await res.json()) as { error?: unknown };
+				if (typeof body?.error === 'string' && body.error.trim()) error = body.error;
+			} catch {
+				// non-JSON error (e.g. an edge 502 page)
+			}
+			return { resolved: null, error };
+		}
 		const body = (await res.json()) as {
 			streamUrl?: string;
 			title?: string | null;
 			artist?: string | null;
 			art?: string | null;
 		};
-		if (!body.streamUrl) return null;
+		if (!body.streamUrl) return { resolved: null, error: "Couldn't start playback." };
 		const resolved: ResolvedQueueItem = {
 			streamUrl: body.streamUrl,
 			title: body.title ?? null,
@@ -172,9 +186,9 @@ async function resolveQueueItem(item: QueueItem): Promise<ResolvedQueueItem | nu
 			art: body.art ?? null
 		};
 		resolvedQueue.set(item.trackId, resolved);
-		return resolved;
+		return { resolved, error: null };
 	} catch {
-		return null;
+		return { resolved: null, error: null };
 	}
 }
 
@@ -197,17 +211,25 @@ export function clearPlayQueue() {
 	queueIndex.set(-1);
 }
 
-/** Play the queue item at `index`; skip items that can't be resolved. */
-export async function playQueueAt(index: number): Promise<void> {
+export type PlayQueueResult =
+	| { ok: true }
+	| { ok: false; failedTitle: string | null; error: string | null };
+
+/**
+ * Play the queue item at `index`; skip items that can't be resolved. When no
+ * playable item remains, falls back to live and reports the failure so callers
+ * can show it (e.g. a track whose Bandcamp link no longer resolves).
+ */
+export async function playQueueAt(index: number): Promise<PlayQueueResult> {
 	const items = get(playQueue);
 	const item = items[index];
-	if (!item) return;
-	const resolved = await resolveQueueItem(item);
+	if (!item) return { ok: true };
+	const { resolved, error } = await resolveQueueItem(item);
 	if (!resolved) {
 		if (index + 1 < items.length) return playQueueAt(index + 1);
 		clearPlayQueue();
 		requestPlay();
-		return;
+		return { ok: false, failedTitle: item.title || null, error };
 	}
 	queueIndex.set(index);
 	playMedia({
@@ -222,6 +244,7 @@ export async function playQueueAt(index: number): Promise<void> {
 		date: item.date ?? null
 	});
 	prefetchQueueNext();
+	return { ok: true };
 }
 
 /**
@@ -243,12 +266,12 @@ export async function advancePlayQueue(fromTrackId?: string | null): Promise<voi
 		requestPlay();
 		return;
 	}
-	return playQueueAt(index + 1);
+	await playQueueAt(index + 1);
 }
 
 /** Go to the previous queue item, if there is one. */
 export async function previousPlayQueue(): Promise<void> {
 	const index = get(queueIndex);
 	if (get(playQueue).length === 0 || index <= 0) return;
-	return playQueueAt(index - 1);
+	await playQueueAt(index - 1);
 }
