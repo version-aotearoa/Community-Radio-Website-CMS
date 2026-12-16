@@ -299,8 +299,13 @@
 	{:else}
 		<ul class="episode-list">
 			{#each visibleEpisodes as e (e.id)}
+				{@const episodeHref = `/shows/${e.show_id}/${e.id}${
+					e.count === 1 && typeof e.markSeconds === 'number' && e.markSeconds > 0
+						? `?t=${e.markSeconds}`
+						: ''
+				}`}
 				<li>
-					<a class="episode-row" href={`/shows/${e.show_id}/${e.id}`}>
+					<a class="episode-row" href={episodeHref}>
 						<span class="ep-date mono">{fmtCardDate(e.date)}</span>
 						<span class="ep-show mono">{e.show_title}</span>
 						<span class="ep-main">

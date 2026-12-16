@@ -642,6 +642,8 @@ export async function getEpisodeArchive(db: D1Database): Promise<EpisodeListItem
 export interface EpisodeMatchSummary {
 	count: number;
 	labels: string[];
+	/** Cue seconds when exactly one track matched (null for multiple/no mark). */
+	markSeconds: number | null;
 }
 
 /** Track matches for the episode archive, keyed by broadcast id (public only). */
@@ -658,7 +660,7 @@ export async function getEpisodeTrackMatches(
 			: '';
 	const { results } = await db
 		.prepare(
-			`SELECT t.broadcast_id, t.title, t.artist
+			`SELECT t.broadcast_id, t.title, t.artist, t.mark_seconds
 			 FROM track t
 			 JOIN broadcast b ON b.id = t.broadcast_id
 			 JOIN show s ON s.id = b.show_id
@@ -678,9 +680,12 @@ export async function getEpisodeTrackMatches(
 		broadcast_id: string;
 		title: string;
 		artist: string;
+		mark_seconds: number | null;
 	}>) {
-		const summary = (matches[row.broadcast_id] ??= { count: 0, labels: [] });
+		const summary = (matches[row.broadcast_id] ??= { count: 0, labels: [], markSeconds: null });
 		summary.count += 1;
+		// Only a single match has an unambiguous cue to jump to.
+		summary.markSeconds = summary.count === 1 ? (row.mark_seconds ?? null) : null;
 		if (summary.labels.length < 3) {
 			summary.labels.push(row.artist ? `${row.title} — ${row.artist}` : row.title);
 		}
