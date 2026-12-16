@@ -45,6 +45,8 @@
 	const displayed = $derived(reversed ? [...tracks].reverse() : tracks);
 	/** Which rows have their episode/date sub-row open, keyed by track id. */
 	let expandedRows = $state<Record<string, boolean>>({});
+	/** Why the last play attempt produced no audio (e.g. broken Bandcamp link). */
+	let playError = $state('');
 	/** Full-size cover viewer. */
 	let coverDialog = $state<HTMLDialogElement | null>(null);
 	const trackIds = $derived(new Set(tracks.map((t) => t.id)));
@@ -156,16 +158,23 @@
 		replaceState(url, {});
 	}
 
+	function showPlayFailure(result: { failedTitle: string | null; error: string | null }) {
+		const base = `Couldn't play ${result.failedTitle ? `“${result.failedTitle}”` : 'this track'}`;
+		playError = result.error ? `${base}: ${result.error}` : `${base}.`;
+	}
+
 	async function playAll(forceShuffle = false) {
 		if (tracks.length === 0) return;
 		if (playingHere) {
 			requestSetPlaying(false);
 			return;
 		}
+		playError = '';
 		const order =
 			forceShuffle || playlist.sort === 'random' ? shuffled(displayed) : [...displayed];
 		startPlayQueue(queueItems(order), order[0].id);
-		await playQueueAt(0);
+		const result = await playQueueAt(0);
+		if (!result.ok) showPlayFailure(result);
 	}
 
 	async function playRow(index: number) {
@@ -176,8 +185,10 @@
 			else requestSetPlaying(true);
 			return;
 		}
+		playError = '';
 		startPlayQueue(queueItems(displayed), track.id);
-		await playQueueAt(index);
+		const result = await playQueueAt(index);
+		if (!result.ok) showPlayFailure(result);
 	}
 </script>
 
@@ -255,6 +266,10 @@
 				<span class="queue-note mono">Queue is this playlist</span>
 			{/if}
 		</div>
+
+		{#if playError}
+			<p class="play-error mono" role="alert">{playError}</p>
+		{/if}
 
 		<ol class="tracklist">
 			{#each displayed as t, i (t.id)}
@@ -541,6 +556,15 @@
 	.play-btn:disabled {
 		opacity: 0.45;
 		cursor: default;
+	}
+
+	.play-error {
+		margin: -0.25rem 0 1rem;
+		padding: 0.4rem 0.6rem;
+		border: 1px solid var(--vr-red);
+		color: var(--vr-red);
+		font-size: 0.72rem;
+		line-height: 1.4;
 	}
 
 	.queue-note {
