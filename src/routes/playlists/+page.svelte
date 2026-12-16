@@ -141,6 +141,7 @@
 		flex-direction: column;
 		gap: 0.45rem;
 		flex: 1;
+		min-width: 0;
 	}
 
 	.card:hover {
@@ -152,6 +153,12 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
+		min-width: 0;
+	}
+
+	.card-top :global(svg),
+	.card-top :global(span:last-child) {
+		flex-shrink: 0;
 	}
 
 	.card-title {
@@ -184,5 +191,57 @@
 		font-size: 0.6rem;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
+	}
+
+	@media (max-width: 640px) {
+		/* Two cards per row on phones, with tighter type so ~150px columns
+		   stay readable. */
+		.cards {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.6rem;
+		}
+
+		.card-body {
+			padding: 0.6rem 0.65rem 0.75rem;
+			gap: 0.3rem;
+		}
+
+		.card-title {
+			font-size: 0.95rem;
+			line-height: 1.15;
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+			overflow-wrap: anywhere;
+		}
+
+		.card-desc {
+			font-size: 0.75rem;
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+		}
+
+		.card-meta {
+			font-size: 0.6rem;
+			gap: 0.3rem;
+			padding-top: 0.3rem;
+		}
+
+		.tag-chip {
+			font-size: 0.55rem;
+			padding: 0 0.25rem;
+		}
+
+		.card-edit {
+			top: 0.3rem;
+			right: 0.3rem;
+			padding: 0.1rem 0.35rem;
+			font-size: 0.58rem;
+		}
 	}
 </style>
