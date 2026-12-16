@@ -367,6 +367,63 @@ async function followStreamRedirect(url: string): Promise<string> {
 	}
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECT_HOPS = 4;
+
+function tralbumTypeFor(url: string): TralbumType {
+	try {
+		return /\/album\//i.test(new URL(url).pathname) ? 'a' : 't';
+	} catch {
+		return 't';
+	}
+}
+
+/**
+ * Follow Bandcamp page redirects (e.g. a label-hosted track URL that now 301s
+ * to the artist's own /track/ page). Bandcamp search only indexes the current
+ * page URL, so without this an old-but-valid stored link can never match by
+ * exact URL. Returns the final Bandcamp track/album URL, or the input unchanged
+ * when there is no redirect / it can't be followed.
+ */
+async function followPageRedirect(url: string): Promise<string> {
+	let current: URL;
+	try {
+		current = new URL(url);
+	} catch {
+		return url;
+	}
+	if (!HOST_RE.test(current.hostname)) return url;
+
+	let moved = false;
+	for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+		try {
+			const res = await fetch(current.href, {
+				method: 'GET',
+				redirect: 'manual',
+				headers: { ...API_HEADERS, accept: 'text/html,application/xhtml+xml' },
+				signal: AbortSignal.timeout(8000)
+			});
+			try {
+				await res.body?.cancel();
+			} catch {
+				// body already consumed/empty
+			}
+			if (!REDIRECT_STATUSES.has(res.status)) break;
+			const location = res.headers.get('location');
+			if (!location) break;
+			const next = new URL(location, current);
+			if (!HOST_RE.test(next.hostname)) break;
+			if (!/\/(track|album)\//i.test(next.pathname)) break;
+			current = next;
+			moved = true;
+		} catch {
+			break;
+		}
+	}
+	if (!moved || !/\/(track|album)\//i.test(current.pathname)) return url;
+	return current.href;
+}
+
 export async function resolveBandcampTrack(
 	url: string,
 	ids?: BandcampIds,
@@ -374,14 +431,23 @@ export async function resolveBandcampTrack(
 ): Promise<BandcampStream | null> {
 	if (!isBandcampPageUrl(url)) return null;
 
-	let type: TralbumType = /\/album\//i.test(new URL(url).pathname) ? 'a' : 't';
+	let type: TralbumType = tralbumTypeFor(url);
 	let bandId = ids?.bandId ?? null;
 	let tralbumId = ids?.tralbumId ?? null;
 
 	// Prefer cached ids; fall back to a search (also if the cached ids go stale).
 	let detail = bandId && tralbumId ? await fetchDetails(bandId, tralbumId, type) : null;
 	if (!detail) {
-		const found = await lookupIds(url, type, hints);
+		// Search indexes the current Bandcamp page URL; try the stored URL first,
+		// then the URL it redirects to if Bandcamp moved the page.
+		const canonical = await followPageRedirect(url);
+		const candidates = canonical !== url ? [canonical, url] : [url];
+		let found: Awaited<ReturnType<typeof lookupIds>> = null;
+		for (const candidate of candidates) {
+			const candidateType = tralbumTypeFor(candidate);
+			found = await lookupIds(candidate, candidateType, hints);
+			if (found) break;
+		}
 		if (!found) return null;
 		bandId = found.bandId;
 		tralbumId = found.tralbumId;
