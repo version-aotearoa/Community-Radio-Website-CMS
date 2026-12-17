@@ -5,6 +5,7 @@
 	import { Button, Field, Text, Combo } from '@svar-ui/svelte-core';
 	import RichTextEditor from '$lib/components/RichTextEditor.svelte';
 	import ListenerStats from '$lib/components/ListenerStats.svelte';
+	import EngagementStats from '$lib/components/EngagementStats.svelte';
 	import TrackTagsAdmin from '$lib/components/TrackTagsAdmin.svelte';
 	import PlaylistsAdmin from '$lib/components/PlaylistsAdmin.svelte';
 	import { episodeRoomKey, isChatRoom, parseEpisodeRoomKey } from '$lib/chat';
@@ -177,7 +178,7 @@
 	let purgeName = $state('');
 	let adminError = $state('');
 
-	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners', 'tags', 'playlists'] as const;
+	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners', 'stats', 'tags', 'playlists'] as const;
 	type StudioTab = (typeof STUDIO_TABS)[number];
 	/** DJs get the tag + playlist managers; every other tab stays admin-only. */
 	const DJ_TABS: readonly StudioTab[] = ['tags', 'playlists'];
@@ -190,6 +191,7 @@
 		users: 'Users',
 		chat: 'Chat',
 		listeners: 'Listeners',
+		stats: 'Stats',
 		tags: 'Tags',
 		playlists: 'Playlists'
 	};
@@ -1793,6 +1795,12 @@
 {#if isAdmin && activeTab === 'listeners'}
 	<section>
 		<ListenerStats />
+	</section>
+{/if}
+
+{#if isAdmin && activeTab === 'stats'}
+	<section>
+		<EngagementStats />
 	</section>
 {/if}
 
