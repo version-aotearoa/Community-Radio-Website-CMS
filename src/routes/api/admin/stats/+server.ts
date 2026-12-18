@@ -1,10 +1,11 @@
 import { json } from '@sveltejs/kit';
+import { isStaff } from '$lib/server/guard';
 import type { EngagementStats } from '$lib/engagementStats';
 import type { RequestHandler } from './$types';
 
 /** Engagement totals + leaderboards for the Studio stats tab (admin only). */
 export const GET: RequestHandler = async ({ locals, platform }) => {
-	if (locals.user?.role !== 'admin') {
+	if (!isStaff(locals.user)) {
 		return json({ error: 'Forbidden' }, { status: 403 });
 	}
 	const db = platform!.env.DB;

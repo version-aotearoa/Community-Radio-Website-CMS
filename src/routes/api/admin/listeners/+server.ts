@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { AZURACAST_BASE, extractArtTrackId } from '$lib/azuracast';
+import { isStaff } from '$lib/server/guard';
 import { getEpisodeByReplayTrackId, zonedNow } from '$lib/server/shows';
 import { PRESENCE_LIVE_WINDOW_S } from '$lib/presence';
 import type { ListenerHour, ListenerStats, ReplayStat } from '$lib/listenerStats';
@@ -25,7 +26,7 @@ interface LiveRow {
 }
 
 export const GET: RequestHandler = async ({ locals, platform }) => {
-	if (locals.user?.role !== 'admin') {
+	if (!isStaff(locals.user)) {
 		return json({ error: 'Forbidden' }, { status: 403 });
 	}
 	const db = platform!.env.DB;

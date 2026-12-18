@@ -180,8 +180,8 @@
 
 	const STUDIO_TABS = ['shows-events', 'create', 'add-episode', 'featured', 'news', 'users', 'chat', 'listeners', 'stats', 'tags', 'playlists'] as const;
 	type StudioTab = (typeof STUDIO_TABS)[number];
-	/** DJs get the tag + playlist managers; every other tab stays admin-only. */
-	const DJ_TABS: readonly StudioTab[] = ['tags', 'playlists'];
+	/** DJs get the tag/playlist managers plus Listeners + Stats; every other tab stays admin-only. */
+	const DJ_TABS: readonly StudioTab[] = ['tags', 'playlists', 'listeners', 'stats'];
 	const TAB_LABELS: Record<StudioTab, string> = {
 		'shows-events': 'Shows/Events',
 		create: 'Create',
@@ -1792,13 +1792,13 @@
 	</section>
 {/if}
 
-{#if isAdmin && activeTab === 'listeners'}
+{#if activeTab === 'listeners'}
 	<section>
 		<ListenerStats />
 	</section>
 {/if}
 
-{#if isAdmin && activeTab === 'stats'}
+{#if activeTab === 'stats'}
 	<section>
 		<EngagementStats />
 	</section>
